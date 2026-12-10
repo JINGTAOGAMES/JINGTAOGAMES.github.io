@@ -6,12 +6,15 @@
   <meta name="robots" content="noindex, nofollow">
   <title>学习记录</title>
   <!--
-    琪琪和瑶瑶的学习记录页：独立手写页面（_config.yml 的 skip_render 里有 study/**，不走主题、不进 sitemap/搜索）。
+    琪琪和瑶瑶的日语学习记录页：独立手写页面（_config.yml 的 skip_render 里有 study/**，不走主题、不进 sitemap/搜索）。
     没有任何菜单入口，数据全部在 study-api Worker 后面，登录后才取得到。后端代码见仓库根目录 study-api/。
     默认头像是同目录 avatars/{qiqi,yaoyao}.jpg；换过的头像存在后端。
+
+    原则（站长定的）：只看已经走了多远，不看还差多少。
+    不显示倒计时、截止日期、连续天数、及格线、"还剩 N"之类会给压力的东西；要加新显示时先对照这一条。
   -->
   <style>
-    /* 版式思路：一本练习册。纸面 + 绿色格线分区，不用卡片和阴影；墨色正文，红笔只用来批改（完成、连续、过期）。 */
+    /* 版式思路：一本练习册。纸面 + 绿色格线分区，不用卡片和阴影；墨色正文，红笔只用来批改（涂格、印章、同桌留言）。 */
     :root {
       --paper: #fafbf6;  --ink: #1d2721;  --ink-soft: #66756b;
       --rule: #a9cdb4;   --rule-soft: #dfe9df;
@@ -36,7 +39,6 @@
     [hidden] { display: none !important; }
     .wrap { max-width: 640px; margin: 0 auto; padding: 28px 20px 80px; }
     .soft { color: var(--ink-soft); font-size: 13px; }
-    .num { font-family: var(--num); font-variant-numeric: tabular-nums; }
 
     input, textarea, button { font: inherit; color: inherit; }
     input, textarea {
@@ -45,11 +47,12 @@
     }
     input::placeholder, textarea::placeholder { color: var(--ink-soft); opacity: .8; }
     input:focus, textarea:focus { border-bottom-color: var(--ink); box-shadow: 0 1px 0 var(--ink); }
-    textarea { resize: vertical; min-height: 140px; padding: 10px; background: var(--field); border: 0; border-bottom: 1px solid var(--rule); }
+    textarea { resize: vertical; min-height: 140px; padding: 10px; background: var(--field); }
     button { cursor: pointer; background: none; border: 1px solid var(--ink); border-radius: 2px; padding: 6px 16px; }
     button:focus-visible, a:focus-visible, input[type=checkbox]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-    button.solid { background: var(--ink); color: var(--paper); letter-spacing: .15em; padding: 7px 22px; }
-    button.text { border: 0; padding: 2px 4px; color: var(--ink-soft); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule); }
+    button.solid { background: var(--ink); color: var(--paper); letter-spacing: .15em; padding: 7px 22px; white-space: nowrap; }
+    button.text { border: 0; padding: 2px 4px; color: var(--ink-soft); font-size: 13px; text-decoration: underline;
+                  text-underline-offset: 3px; text-decoration-color: var(--rule); white-space: nowrap; }
     button.text:hover { color: var(--ink); }
     button.text.del:hover { color: var(--red); }
     button:disabled { opacity: .45; cursor: default; }
@@ -57,13 +60,16 @@
 
     /* 分区标题：左边小标题，右边一条格线拉到头 */
     .sec { margin-top: 34px; }
+    .sec.first { margin-top: 8px; }
     .sec > h2 { display: flex; align-items: center; gap: 12px; font-family: var(--display); font-size: 17px; font-weight: 400; margin-bottom: 14px; }
-    .sec > h2::after { content: ""; flex: 1; border-top: 1px solid var(--rule); }
+    .sec > h2::after { content: ""; flex: 1; border-top: 1px solid var(--rule); order: 2; }
     .sec > h2 small { font-family: var(--body); font-size: 12px; color: var(--ink-soft); }
+    .sec > h2 button { order: 3; }
     form { display: grid; gap: 14px; }
     .row { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
     .row > .grow { flex: 1 1 130px; }
     .actions { display: flex; gap: 12px; align-items: center; }
+    .empty { color: var(--ink-soft); font-size: 14px; padding: 6px 0; }
 
     /* 登录 */
     #login { max-width: 300px; margin: 16vh auto 0; }
@@ -88,23 +94,42 @@
     .mate .name { font-family: var(--display); font-size: 18px; line-height: 1.2; }
     .mate .name i { font-style: normal; font-family: var(--body); font-size: 11px; color: var(--ink-soft); margin-left: 6px; }
     .mate .today { font-size: 12px; color: var(--ink-soft); }
-    .mate .today b { font-family: var(--num); font-size: 22px; font-weight: 400; color: var(--ink); margin-right: 3px; font-variant-numeric: tabular-nums; }
+    .mate .today b, .mate .more b { font-family: var(--num); font-weight: 400; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .mate .today b { font-size: 22px; margin-right: 3px; }
     .mate .more { grid-column: 1 / -1; font-size: 12px; color: var(--ink-soft); margin-top: 6px; }
-    .mate .more b { font-weight: 400; color: var(--red); font-family: var(--num); font-size: 14px; }
+    .mate .more b { font-size: 15px; }
     .mate[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 12px; bottom: -2px; border-bottom: 3px solid var(--ink); }
     .mate + .mate[aria-pressed="true"]::after { left: 16px; right: 0; }
     .mate[aria-pressed="false"] { opacity: .62; }
     .mate[aria-pressed="false"]:hover { opacity: 1; }
 
     /* 栏目切换 */
-    .tabs { display: flex; gap: 26px; margin-top: 22px; align-items: baseline; }
+    .tabs { display: flex; gap: 24px; margin-top: 22px; align-items: baseline; flex-wrap: wrap; }
     .tabs button { border: 0; border-radius: 0; padding: 2px 0 4px; font-family: var(--display); font-size: 19px; color: var(--ink-soft); border-bottom: 2px solid transparent; }
     .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--red); }
     .tabs .viewing { margin-left: auto; font-size: 12px; color: var(--ink-soft); }
 
-    .chips { display: flex; gap: 6px; }
-    .chips button { padding: 2px 10px; font-size: 13px; border-color: var(--rule); font-family: var(--num); }
+    /* 选项格：分类、常用时长 */
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chips button { padding: 3px 12px; font-size: 14px; border-color: var(--rule); }
     .chips button:hover { border-color: var(--ink); }
+    .chips button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+    #c-chips button { font-family: var(--num); padding: 2px 10px; font-size: 13px; }
+
+    /* 方向 + 小目标格子：做完一个涂一格 */
+    .goal { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .goal b { font-family: var(--display); font-weight: 400; font-size: 26px; line-height: 1.2; }
+    .squares { display: flex; flex-wrap: wrap; gap: 5px; }
+    .squares i { width: 22px; height: 22px; border: 1px solid var(--rule); border-radius: 1px; }
+    .squares i.on { background: var(--red); border-color: var(--red); }
+
+    /* 印章 */
+    .stamps { display: flex; flex-wrap: wrap; gap: 14px 16px; padding: 4px 2px; }
+    .stamp { width: 62px; height: 62px; border-radius: 50%; border: 2px solid var(--red); color: var(--red);
+             display: grid; place-items: center; text-align: center; font-family: var(--display); font-size: 15px;
+             line-height: 1.15; letter-spacing: .05em; transform: rotate(-7deg); box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4px var(--red); }
+    .stamp:nth-child(3n+2) { transform: rotate(5deg); }
+    .stamp:nth-child(3n) { transform: rotate(-2deg); }
 
     /* 热力图：像作文格，一格一天 */
     .heat-scroll { overflow-x: auto; padding: 2px 0 4px; }
@@ -114,7 +139,7 @@
     .heat .cell[data-l="1"] { background: var(--h1); } .heat .cell[data-l="2"] { background: var(--h2); }
     .heat .cell[data-l="3"] { background: var(--h3); } .heat .cell[data-l="4"] { background: var(--h4); }
     .heat .cell.future { visibility: hidden; }
-    .heat .cell.today { outline: 1.5px solid var(--red); outline-offset: 1px; }
+    .heat .cell.today { outline: 1.5px solid var(--ink); outline-offset: 1px; }
     .heat .cell:hover { outline: 1.5px solid var(--ink); outline-offset: 1px; }
     .legend { display: flex; gap: 3px; align-items: center; font-size: 11px; color: var(--ink-soft); margin-top: 8px; flex-wrap: wrap; }
     .legend i { width: 11px; height: 11px; border-radius: 1px; }
@@ -122,25 +147,40 @@
     #tip { position: fixed; z-index: 10; pointer-events: none; background: var(--ink); color: var(--paper);
            font-size: 12px; padding: 3px 8px; border-radius: 2px; white-space: nowrap; transform: translate(-50%, -130%); }
 
-    /* 各科时长 */
+    /* 这周各项 */
+    .week-text { margin-bottom: 14px; }
     .bars { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 12px; align-items: center; font-size: 14px; }
-    .bars .fill { height: 7px; background: var(--h3); border-radius: 0 3px 3px 0; min-width: 2px; }
+    .bars .fill { height: 7px; background: var(--h3); border-radius: 0 3px 3px 0; }
     .bars .val { color: var(--ink-soft); font-size: 13px; text-align: right; }
+
+    /* 模考走势 */
+    .chart { display: block; overflow: visible; max-width: 100%; }
+    .chart .grid { stroke: var(--rule-soft); stroke-width: 1; }
+    .chart .axis { fill: var(--ink-soft); font-size: 11px; font-family: var(--num); }
+    .chart .line { fill: none; stroke: var(--h3); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    .chart .dot { fill: var(--h3); stroke: var(--paper); stroke-width: 2; }
+    .chart .val { fill: var(--ink); font-size: 13px; font-family: var(--num); text-anchor: middle; }
+    .chart .hit { fill: transparent; }
 
     /* 记录列表 */
     .day { font-size: 12px; color: var(--ink-soft); margin: 18px 0 2px; letter-spacing: .04em; }
     .day:first-child { margin-top: 0; }
-    .item { display: flex; gap: 12px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--rule-soft); }
+    .entry { padding: 9px 0; border-bottom: 1px solid var(--rule-soft); }
+    .item { display: flex; gap: 12px; align-items: baseline; }
     .item .body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .item .mins { color: var(--ink-soft); font-size: 13px; white-space: nowrap; }
     .item .mins b { font-family: var(--num); font-weight: 400; font-size: 17px; color: var(--ink); font-variant-numeric: tabular-nums; }
-    .empty { color: var(--ink-soft); font-size: 14px; padding: 6px 0; }
+
+    /* 同桌留言：红笔批注 */
+    .pens { margin-top: 4px; display: grid; gap: 2px; }
+    .pen { font-family: var(--display); color: var(--red); font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+    .pen .who { font-size: 13px; margin-right: 4px; }
+    .pen-form { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
+    .pen-form input { font-family: var(--display); color: var(--red); font-size: 16px; border-bottom-color: var(--red); }
 
     .task { align-items: flex-start; }
     .task input[type=checkbox] { width: 17px; height: 17px; margin-top: 4px; flex: none; accent-color: var(--red); cursor: pointer; }
-    .task.done .title { color: var(--ink-soft); text-decoration: line-through; text-decoration-color: var(--red); }
-    .due { font-size: 12px; color: var(--ink-soft); }
-    .due.late { color: var(--red); }
+    .task.done .title { color: var(--ink-soft); }
 
     .note { padding: 18px 0 20px; border-bottom: 1px solid var(--rule-soft); }
     .note:first-child { padding-top: 0; }
@@ -162,7 +202,7 @@
       .mast h1 { font-size: 26px; }
       .mate img { width: 44px; height: 44px; }
       .mate .today b { font-size: 19px; }
-      .tabs { gap: 20px; }
+      .tabs { gap: 18px; }
     }
   </style>
 </head>
@@ -194,33 +234,50 @@
     <div class="desk" id="desk"></div>
 
     <nav class="tabs" role="tablist">
-      <button role="tab" data-tab="checkin" aria-selected="true">打卡</button>
-      <button role="tab" data-tab="tasks" aria-selected="false">任务</button>
+      <button role="tab" data-tab="home" aria-selected="true">今天</button>
+      <button role="tab" data-tab="goals" aria-selected="false">目标</button>
+      <button role="tab" data-tab="exams" aria-selected="false">模考</button>
       <button role="tab" data-tab="notes" aria-selected="false">笔记</button>
       <span class="viewing" id="viewing"></span>
     </nav>
     <p class="err" id="app-err" role="alert"></p>
 
-    <!-- 打卡 -->
-    <div data-panel="checkin">
-      <section class="sec mine" style="margin-top:8px">
+    <!-- 今天 -->
+    <div data-panel="home">
+      <section class="sec first">
+        <h2>方向和小目标 <button class="text mine" id="to-goals">去涂格子</button></h2>
+        <div class="goal" id="goal-line"></div>
+        <div class="squares" id="squares"></div>
+      </section>
+
+      <section class="sec mine">
         <h2>记一笔</h2>
         <form id="checkin-form">
-          <div class="row">
-            <input class="grow" id="c-subject" list="subjects" maxlength="40" placeholder="科目，如 数学" required aria-label="科目">
-            <datalist id="subjects"></datalist>
-            <input class="grow" id="c-date" type="date" required aria-label="日期">
-          </div>
+          <div class="chips" id="c-cats" role="group" aria-label="学的是哪一项"></div>
           <div class="row">
             <input class="grow" id="c-minutes" type="number" min="1" max="1440" inputmode="numeric" placeholder="学了多少分钟" required aria-label="时长（分钟）">
             <div class="chips" id="c-chips">
-              <button type="button" data-min="25">25</button><button type="button" data-min="45">45</button>
-              <button type="button" data-min="60">60</button><button type="button" data-min="90">90</button>
+              <button type="button" data-min="15">15</button><button type="button" data-min="25">25</button>
+              <button type="button" data-min="45">45</button><button type="button" data-min="60">60</button>
             </div>
           </div>
-          <input id="c-note" maxlength="500" placeholder="学了什么（可不填）" aria-label="备注">
+          <div class="row">
+            <input class="grow" id="c-note" maxlength="500" placeholder="学了什么（可不填）" aria-label="备注">
+            <input id="c-date" type="date" required aria-label="日期" style="flex:0 1 150px">
+          </div>
           <div><button class="solid" type="submit">打卡</button></div>
         </form>
+      </section>
+
+      <section class="sec" id="stamp-sec">
+        <h2>盖过的章</h2>
+        <div class="stamps" id="stamps"></div>
+      </section>
+
+      <section class="sec">
+        <h2 id="week-h">这一周</h2>
+        <p class="week-text" id="week-text"></p>
+        <div class="bars" id="bars"></div>
       </section>
 
       <section class="sec">
@@ -234,37 +291,60 @@
       </section>
 
       <section class="sec">
-        <h2>这周各科 <small id="week-total"></small></h2>
-        <div class="bars" id="bars"></div>
-      </section>
-
-      <section class="sec">
-        <h2>打卡记录 <small id="days-total"></small></h2>
+        <h2>打卡记录</h2>
         <div id="checkin-list"></div>
         <button class="text" id="checkin-more" hidden style="margin-top:10px">再往前翻</button>
       </section>
     </div>
 
-    <!-- 任务 -->
-    <div data-panel="tasks" hidden>
-      <section class="sec mine" style="margin-top:8px">
-        <h2>添一项</h2>
-        <form id="task-form">
-          <input id="t-title" maxlength="200" placeholder="要做什么，如 背完 Unit 3 单词" required aria-label="任务">
+    <!-- 目标 -->
+    <div data-panel="goals" hidden>
+      <section class="sec first mine">
+        <h2>我的方向</h2>
+        <form id="goal-form">
           <div class="row">
-            <label class="soft" for="t-due">哪天之前（可不填）</label>
-            <input class="grow" id="t-due" type="date">
+            <input class="grow" id="g-goal" maxlength="20" placeholder="比如 N5" aria-label="方向">
+            <button class="solid" type="submit">写上</button>
+          </div>
+        </form>
+      </section>
+      <section class="sec mine">
+        <h2>添一个小目标</h2>
+        <form id="task-form">
+          <div class="row">
+            <input class="grow" id="t-title" maxlength="200" placeholder="比如 背完五十音、学完第一册" required aria-label="小目标">
             <button class="solid" type="submit">添加</button>
           </div>
         </form>
       </section>
-      <section class="sec"><h2>还没做完 <small id="t-progress"></small></h2><div id="task-open"></div></section>
-      <section class="sec"><h2>做完了</h2><div id="task-done"></div></section>
+      <section class="sec" id="open-sec"><h2>正在做</h2><div id="task-open"></div></section>
+      <section class="sec"><h2>涂好的 <small id="t-progress"></small></h2><div id="task-done"></div></section>
+    </div>
+
+    <!-- 模考 -->
+    <div data-panel="exams" hidden>
+      <section class="sec first mine">
+        <h2>记一次模考</h2>
+        <form id="exam-form">
+          <input id="e-name" maxlength="60" placeholder="做的哪套题，比如 2019 年 7 月 N5 真题" required aria-label="哪套题">
+          <div class="row">
+            <input class="grow" id="e-score" type="number" min="0" max="180" inputmode="numeric" placeholder="总分（满分 180）" required aria-label="总分">
+            <input class="grow" id="e-date" type="date" required aria-label="日期">
+          </div>
+          <input id="e-note" maxlength="300" placeholder="想记点什么（可不填），比如各部分的分数" aria-label="备注">
+          <div><button class="solid" type="submit">记下</button></div>
+        </form>
+      </section>
+      <section class="sec" id="chart-sec">
+        <h2>每次模考的总分</h2>
+        <div id="chart"></div>
+      </section>
+      <section class="sec"><h2>做过的题</h2><div id="exam-list"></div></section>
     </div>
 
     <!-- 笔记 -->
     <div data-panel="notes" hidden>
-      <section class="sec mine" style="margin-top:8px">
+      <section class="sec first mine">
         <h2 id="n-heading">写笔记</h2>
         <form id="note-form">
           <input id="n-title" maxlength="100" placeholder="标题（可不填）" aria-label="标题">
@@ -288,12 +368,16 @@
   var LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   var API = LOCAL ? 'http://localhost:8787' : 'https://study-api.jingtao.uk';
   var TOKEN_KEY = 'studyToken';
+  var CAT_KEY = 'studyLastCat';
   var PAGE = 30;            // 打卡记录每次显示条数
   var AVATAR_PX = 256;      // 头像上传前压到这个边长
+  var CATS = ['单词', '语法', '听力', '阅读', '做题'];   // 打卡分类，固定这五项
 
   var $ = function (id) { return document.getElementById(id); };
-  // me = 登录的人；viewing = 正在看谁的记录；users = [{id, name, avatar}]
-  var state = { me: null, viewing: null, users: [], checkins: [], notes: [], tasks: [], shown: PAGE, editingNote: null };
+  // me = 登录的人；viewing = 正在看谁的记录；users = [{id, name, avatar, goal}]
+  // cat = 打卡表单选中的分类；penOpen = 正在写留言的那条（"checkins:12"）
+  var state = { me: null, viewing: null, users: [], checkins: [], notes: [], tasks: [], exams: [], comments: [],
+                shown: PAGE, editingNote: null, cat: localStorage.getItem(CAT_KEY) || CATS[0], penOpen: null };
 
   // ── 工具 ──────────────────────────────────────────────────────
   function esc(s) {
@@ -323,7 +407,8 @@
   }
   function userOf(id) { return state.users.filter(function (u) { return u.id === id; })[0] || { id: id, name: id }; }
   function avatarSrc(u) { return u.avatar || 'avatars/' + u.id + '.jpg'; }
-  function mine(list) { return list.filter(function (x) { return x.author === state.viewing; }); }
+  function of(list, author) { return list.filter(function (x) { return x.author === author; }); }
+  function mine(list) { return of(list, state.viewing); }
   function isMe() { return state.viewing === state.me; }
 
   // 极简 Markdown：先整体转义，再只生成固定的几种标签，所以不会有 HTML 注入
@@ -393,13 +478,15 @@
     $('login-pw').value = ''; $('login-pw').focus();
   }
   function loadAll() {
-    return Promise.all([api('GET', '/api/profiles'), api('GET', '/api/checkins'), api('GET', '/api/notes'), api('GET', '/api/tasks')])
+    return Promise.all(['profiles', 'checkins', 'notes', 'tasks', 'exams', 'comments'].map(function (p) { return api('GET', '/api/' + p); }))
       .then(function (r) {
         state.me = state.viewing = r[0].me; state.users = r[0].users;
         state.checkins = r[1].items; state.notes = r[2].items; state.tasks = r[3].items;
+        state.exams = r[4].items; state.comments = r[5].items;
         $('login').hidden = true; $('app').hidden = false;
-        $('c-date').value = ymd(today());
         var t = today();
+        $('c-date').value = $('e-date').value = ymd(t);
+        $('g-goal').value = userOf(state.me).goal || '';
         $('date-line').textContent = t.getFullYear() + ' 年 ' + (t.getMonth() + 1) + ' 月 ' + t.getDate() + ' 日　星期' + WEEK[t.getDay()];
         render();
       });
@@ -416,10 +503,11 @@
 
   // ── 渲染 ──────────────────────────────────────────────────────
   function render() {
-    renderDesk(); renderHeat(); renderBars(); renderCheckins(); renderTasks(); renderNotes();
+    renderDesk(); renderGoal(); renderCats(); renderStamps(); renderWeek(); renderHeat();
+    renderCheckins(); renderTasks(); renderExams(); renderNotes();
     // 看对方的记录时：收起自己的填写区
     document.querySelectorAll('.mine').forEach(function (el) { el.hidden = !isMe(); });
-    $('viewing').textContent = isMe() ? '' : '正在看' + userOf(state.viewing).name + '的，只能看不能改';
+    $('viewing').textContent = isMe() ? '' : '正在看' + userOf(state.viewing).name + '的';
   }
 
   function minutesByDay(author) {
@@ -427,13 +515,11 @@
     state.checkins.forEach(function (c) { if (c.author === author) map[c.date] = (map[c.date] || 0) + c.minutes; });
     return map;
   }
+  // 只算"已经走了多远"：今天、累计时长、累计天数
   function statsOf(author) {
-    var by = minutesByDay(author), t = today(), week = 0;
-    for (var d = monday(t); d <= t; d = addDays(d, 1)) week += by[ymd(d)] || 0;
-    // 连续天数：从今天往回数；今天还没打卡就从昨天算起，不算断
-    var streak = 0, cur = by[ymd(t)] ? t : addDays(t, -1);
-    while (by[ymd(cur)]) { streak++; cur = addDays(cur, -1); }
-    return { today: by[ymd(t)] || 0, week: week, streak: streak, days: Object.keys(by).length };
+    var by = minutesByDay(author), total = 0;
+    Object.keys(by).forEach(function (k) { total += by[k]; });
+    return { today: by[ymd(today())] || 0, total: total, days: Object.keys(by).length };
   }
 
   function renderDesk() {
@@ -442,16 +528,96 @@
       return '<button class="mate" data-user="' + esc(u.id) + '" aria-pressed="' + (u.id === state.viewing) + '">' +
         '<img src="' + esc(avatarSrc(u)) + '" alt="">' +
         '<span class="name">' + esc(u.name) + (u.id === state.me ? '<i>我</i>' : '') + '</span>' +
-        '<span class="today">' + (s.today ? '今天 <b>' + b[0] + '</b>' + b[1] : '今天还没打卡') + '</span>' +
-        '<span class="more">' + (s.streak ? '连续 <b>' + s.streak + '</b> 天　' : '') + '本周 ' + fmtMin(s.week) + '</span>' +
+        '<span class="today">' + (s.today ? '今天 <b>' + b[0] + '</b>' + b[1] : '今天还没记') + '</span>' +
+        '<span class="more">' + (s.total ? '一共学了 <b>' + (s.total < 60 ? s.total + '</b> 分钟' : Math.round(s.total / 60) + '</b> 小时') +
+          '　<b>' + s.days + '</b> 天' : '还没开始记') + '</span>' +
         '</button>';
     }).join('');
   }
   $('desk').addEventListener('click', function (e) {
     var b = e.target.closest('.mate'); if (!b || b.dataset.user === state.viewing) return;
-    state.viewing = b.dataset.user; state.shown = PAGE;
+    state.viewing = b.dataset.user; state.shown = PAGE; state.penOpen = null;
     resetNoteForm(); clearErr(); render();
   });
+
+  // 方向 + 小目标格子（首页）
+  function renderGoal() {
+    var u = userOf(state.viewing), tasks = mine(state.tasks);
+    var done = tasks.filter(function (t) { return t.done; }).length;
+    $('goal-line').innerHTML = u.goal
+      ? '<b>' + esc(u.goal) + '</b>' + (done ? '<span class="soft">已经涂了 ' + done + ' 格</span>' : '')
+      : '<span class="empty">' + (isMe() ? '还没写方向，去"目标"里写一个，比如 N5。' : '还没写方向。') + '</span>';
+    // 涂好的排前面，一格一个小目标
+    $('squares').innerHTML = tasks.slice().sort(function (a, b) { return b.done - a.done; }).map(function (t) {
+      return '<i class="' + (t.done ? 'on' : '') + '" data-tip="' + esc(t.title) + (t.done ? '　涂好了' : '') + '"></i>';
+    }).join('');
+  }
+
+  function renderCats() {
+    $('c-cats').innerHTML = CATS.map(function (c) {
+      return '<button type="button" data-cat="' + c + '" aria-pressed="' + (c === state.cat) + '">' + c + '</button>';
+    }).join('');
+  }
+  $('c-cats').addEventListener('click', function (e) {
+    var c = e.target.dataset.cat; if (!c) return;
+    state.cat = c; localStorage.setItem(CAT_KEY, c); renderCats();
+  });
+
+  // 印章：全部从已有数据算出来，只显示盖到了的，不显示还差哪些
+  function renderStamps() {
+    var a = state.viewing, cs = of(state.checkins, a), s = statsOf(a), h = s.total / 60;
+    var goalsDone = of(state.tasks, a).filter(function (t) { return t.done; }).length;
+    var notes = of(state.notes, a).length, cats = {};
+    cs.forEach(function (c) { cats[c.subject] = 1; });
+    var defs = [
+      [cs.length >= 1, '第一笔'],
+      [s.days >= 7, '七天'], [s.days >= 30, '三十天'], [s.days >= 60, '六十天'], [s.days >= 100, '一百天'],
+      [h >= 10, '十<br>小时'], [h >= 30, '三十<br>小时'], [h >= 50, '五十<br>小时'], [h >= 100, '一百<br>小时'],
+      [h >= 200, '两百<br>小时'], [h >= 300, '三百<br>小时'],
+      [CATS.every(function (c) { return cats[c]; }), '五项<br>都碰'],
+      [goalsDone >= 1, '第一格'], [goalsDone >= 5, '五格'], [goalsDone >= 10, '十格'],
+      [of(state.exams, a).length >= 1, '初次<br>模考'],
+      [notes >= 1, '第一篇'], [notes >= 10, '十篇<br>笔记'],
+      [of(state.comments, a).length >= 1, '同桌<br>批注'],
+    ];
+    var got = defs.filter(function (d) { return d[0]; });
+    $('stamps').innerHTML = got.map(function (d) { return '<div class="stamp">' + d[1] + '</div>'; }).join('');
+    $('stamp-sec').hidden = !got.length;
+  }
+
+  // 这一周：一句话 + 五项时长。这周还没记的时候显示上一周
+  function weekData(from) {
+    var a = state.viewing, lo = ymd(from), hi = ymd(addDays(from, 6)), sum = {}, total = 0, days = {};
+    of(state.checkins, a).forEach(function (c) {
+      if (c.date >= lo && c.date <= hi) { sum[c.subject] = (sum[c.subject] || 0) + c.minutes; total += c.minutes; days[c.date] = 1; }
+    });
+    function inWeek(iso) { if (!iso) return false; var d = ymd(new Date(iso)); return d >= lo && d <= hi; }
+    return {
+      sum: sum, total: total, days: Object.keys(days).length,
+      goals: of(state.tasks, a).filter(function (t) { return t.done && inWeek(t.done_at); }).length,
+      notes: of(state.notes, a).filter(function (n) { return n.date >= lo && n.date <= hi; }).length,
+      exams: of(state.exams, a).filter(function (x) { return x.date >= lo && x.date <= hi; }).length,
+    };
+  }
+  function renderWeek() {
+    var w = weekData(monday(today())), last = false;
+    if (!w.total) { var prev = weekData(addDays(monday(today()), -7)); if (prev.total) { w = prev; last = true; } }
+    $('week-h').textContent = last ? '上一周' : '这一周';
+    if (!w.total) { $('week-text').textContent = '这周还没有记录。'; $('bars').innerHTML = ''; return; }
+    var parts = ['学了 ' + w.days + ' 天，一共 ' + fmtMin(w.total)];
+    if (w.goals) parts.push('涂了 ' + w.goals + ' 格小目标');
+    if (w.notes) parts.push('写了 ' + w.notes + ' 篇笔记');
+    if (w.exams) parts.push('做了 ' + w.exams + ' 次模考');
+    $('week-text').textContent = (last ? '这周还没记。上一周' : '') + parts.join('，') + '。';
+    // 固定五项都列出来，再加上以前自由填写留下的其他分类
+    var keys = CATS.concat(Object.keys(w.sum).filter(function (k) { return CATS.indexOf(k) < 0; }));
+    var max = Math.max.apply(null, keys.map(function (k) { return w.sum[k] || 0; }));
+    $('bars').innerHTML = keys.map(function (k) {
+      var v = w.sum[k] || 0;
+      return '<span>' + esc(k) + '</span><div><div class="fill" style="width:' + (v / max * 100) +
+        '%"></div></div><span class="val">' + (v ? fmtMin(v) : '') + '</span>';
+    }).join('');
+  }
 
   function level(m) { return !m ? 0 : m < 30 ? 1 : m < 60 ? 2 : m < 120 ? 3 : 4; }
   function renderHeat() {
@@ -472,11 +638,11 @@
     $('heat').innerHTML = html;
     var sc = $('heat').parentNode; sc.scrollLeft = sc.scrollWidth;
   }
-  // 热力图提示：鼠标悬停或手指点按
+  // 悬停 / 点按提示：凡是带 data-tip 的元素（热力图格子、小目标格子、模考的点）
   (function () {
     var tip = $('tip');
     function show(e) {
-      var c = e.target.closest && e.target.closest('.cell');
+      var c = e.target.closest && e.target.closest('[data-tip]');
       if (!c) { tip.hidden = true; return; }
       var r = c.getBoundingClientRect();
       tip.textContent = c.dataset.tip; tip.hidden = false;
@@ -484,101 +650,130 @@
       tip.style.left = Math.min(Math.max(r.left + r.width / 2, half), innerWidth - half) + 'px';
       tip.style.top = r.top + 'px';
     }
-    $('heat').addEventListener('mouseover', show);
-    $('heat').addEventListener('click', show);
-    $('heat').addEventListener('mouseleave', function () { tip.hidden = true; });
+    $('app').addEventListener('mouseover', show);
+    $('app').addEventListener('click', show);
     window.addEventListener('scroll', function () { tip.hidden = true; }, true);
   })();
 
-  function renderBars() {
-    var from = ymd(monday(today())), sum = {}, total = 0;
-    mine(state.checkins).forEach(function (c) {
-      if (c.date >= from) { sum[c.subject] = (sum[c.subject] || 0) + c.minutes; total += c.minutes; }
-    });
-    var rows = Object.keys(sum).map(function (k) { return [k, sum[k]]; }).sort(function (a, b) { return b[1] - a[1]; });
-    $('week-total').textContent = total ? '共 ' + fmtMin(total) : '';
-    if (!rows.length) { $('bars').innerHTML = '<span class="empty">这周还没有记录</span>'; return; }
-    var max = rows[0][1];
-    $('bars').innerHTML = rows.map(function (r) {
-      return '<span>' + esc(r[0]) + '</span><div><div class="fill" style="width:' + (r[1] / max * 100) +
-        '%"></div></div><span class="val">' + fmtMin(r[1]) + '</span>';
+  // 同桌留言：每条记录下面的红笔批注 + "批一句"
+  function pensHtml(target, id) {
+    var key = target + ':' + id;
+    var html = state.comments.filter(function (c) { return c.target === target && c.target_id === id; }).map(function (c) {
+      return '<div class="pen"><span class="who">' + esc(userOf(c.author).name) + '</span>' + esc(c.content) +
+        (c.author === state.me ? ' <button class="text del" data-del="comments" data-id="' + c.id + '">擦掉</button>' : '') + '</div>';
     }).join('');
+    if (state.penOpen === key) {
+      html += '<form class="pen-form" data-pen="' + key + '"><input maxlength="200" placeholder="用红笔批一句" required aria-label="留言">' +
+        '<button class="text" type="submit">写上</button></form>';
+    }
+    return html ? '<div class="pens">' + html + '</div>' : '';
+  }
+  // 对方的记录随时可以批；自己的记录只有已经有人批过才显示（用来回一句）
+  function penBtn(target, id) {
+    if (isMe() && !state.comments.some(function (c) { return c.target === target && c.target_id === id; })) return '';
+    return '<button class="text" data-pen-open="' + target + ':' + id + '">' + (isMe() ? '回一句' : '批一句') + '</button>';
   }
 
   function renderCheckins() {
-    var seen = {}, opts = '';
-    state.checkins.forEach(function (c) {
-      if (c.author === state.me && !seen[c.subject]) { seen[c.subject] = 1; opts += '<option value="' + esc(c.subject) + '">'; }
-    });
-    $('subjects').innerHTML = opts;
-
     var list = mine(state.checkins), html = '', day = null;
     list.slice(0, state.shown).forEach(function (c) {
       if (c.date !== day) { day = c.date; html += '<div class="day">' + fmtDay(day) + '</div>'; }
-      html += '<div class="item"><div class="body">' + esc(c.subject) +
+      html += '<div class="entry"><div class="item"><div class="body">' + esc(c.subject) +
         (c.note ? '<div class="soft">' + esc(c.note) + '</div>' : '') + '</div><span class="mins"><b>' + c.minutes + '</b> 分钟</span>' +
-        (isMe() ? '<button class="text del" data-del="checkins" data-id="' + c.id + '">删</button>' : '') + '</div>';
+        penBtn('checkins', c.id) +
+        (isMe() ? '<button class="text del" data-del="checkins" data-id="' + c.id + '">删</button>' : '') + '</div>' +
+        pensHtml('checkins', c.id) + '</div>';
     });
-    $('checkin-list').innerHTML = html || '<div class="empty">' + (isMe() ? '还没有打卡，从上面记第一笔。' : '还没有打卡。') + '</div>';
+    $('checkin-list').innerHTML = html || '<div class="empty">' + (isMe() ? '还没有记录，从上面记第一笔。' : '还没有记录。') + '</div>';
     $('checkin-more').hidden = list.length <= state.shown;
-    var days = statsOf(state.viewing).days;
-    $('days-total').textContent = days ? '打过 ' + days + ' 天卡' : '';
   }
 
-  function dueHtml(t) {
-    if (!t.due) return '';
-    var d = parseYmd(t.due), date = (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日';
-    if (t.done) return '<div class="due">' + date + '前</div>';
-    var diff = Math.round((d - today()) / 864e5);
-    var txt = diff > 0 ? '还有 ' + diff + ' 天' : diff === 0 ? '今天到期' : '过了 ' + (-diff) + ' 天';
-    return '<div class="due' + (diff < 0 ? ' late' : '') + '">' + date + '前　' + txt + '</div>';
-  }
   function renderTasks() {
     function row(t) {
-      return '<div class="item task' + (t.done ? ' done' : '') + '"><input type="checkbox" data-task="' + t.id + '"' +
-        (t.done ? ' checked' : '') + (isMe() ? '' : ' disabled') + ' aria-label="做完了"><div class="body"><span class="title">' + esc(t.title) +
-        '</span>' + dueHtml(t) + '</div>' +
-        (isMe() ? '<button class="text del" data-del="tasks" data-id="' + t.id + '">删</button>' : '') + '</div>';
+      return '<div class="entry"><div class="item task' + (t.done ? ' done' : '') + '"><input type="checkbox" data-task="' + t.id + '"' +
+        (t.done ? ' checked' : '') + (isMe() ? '' : ' disabled') + ' aria-label="涂好了"><div class="body"><span class="title">' + esc(t.title) +
+        '</span></div>' +
+        (isMe() ? '<button class="text del" data-del="tasks" data-id="' + t.id + '">删</button>' : '') + '</div></div>';
     }
     var all = mine(state.tasks);
     var open = all.filter(function (t) { return !t.done; });
     var done = all.filter(function (t) { return t.done; })
       .sort(function (a, b) { return (b.done_at || '').localeCompare(a.done_at || ''); });
-    $('task-open').innerHTML = open.map(row).join('') || '<div class="empty">没有待办。</div>';
-    $('task-done').innerHTML = done.slice(0, 50).map(row).join('') || '<div class="empty">还没有做完的。</div>';
-    $('t-progress').textContent = all.length ? '做完 ' + done.length + ' / ' + all.length : '';
+    $('task-open').innerHTML = open.map(row).join('');
+    $('open-sec').hidden = !open.length;
+    $('task-done').innerHTML = done.map(row).join('') || '<div class="empty">' + (isMe() ? '做完一个小目标，就在这里涂一格。' : '还没有涂好的。') + '</div>';
+    $('t-progress').textContent = done.length ? done.length + ' 格' : '';
+  }
+
+  // 模考走势：一条线，纵轴固定 0–180（JLPT 总分）。只画自己的分数，不画及格线
+  function renderExams() {
+    var list = mine(state.exams);   // 后端按日期从早到晚排好了
+    $('chart-sec').hidden = !list.length;
+    if (list.length) {
+      // 按容器实际宽度画，字号才不会跟着缩小（面板隐藏时宽度是 0，切到这一栏和窗口变宽时会重画）
+      var W = Math.max($('chart').clientWidth, 280), H = 190, L = 30, R = 18, T = 24, B = 26, n = list.length;
+      var x = function (i) { return n === 1 ? (L + W - R) / 2 : L + (W - L - R) * i / (n - 1); };
+      var y = function (v) { return T + (H - T - B) * (1 - v / 180); };
+      var svg = '<svg class="chart" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="每次模考的总分">';
+      [0, 60, 120, 180].forEach(function (v) {
+        svg += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '"/>' +
+          '<text class="axis" x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v + '</text>';
+      });
+      if (n > 1) svg += '<polyline class="line" points="' + list.map(function (e, i) { return x(i) + ',' + y(e.score); }).join(' ') + '"/>';
+      list.forEach(function (e, i) {
+        var d = parseYmd(e.date), tip = (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日　' + e.name + '　' + e.score + ' 分';
+        // 点太多时只标第一个和最后一个的分数，其余悬停看
+        if (n <= 8 || i === 0 || i === n - 1) svg += '<text class="val" x="' + x(i) + '" y="' + (y(e.score) - 10) + '">' + e.score + '</text>';
+        svg += '<circle class="dot" cx="' + x(i) + '" cy="' + y(e.score) + '" r="4.5"/>' +
+          '<circle class="hit" cx="' + x(i) + '" cy="' + y(e.score) + '" r="14" data-tip="' + esc(tip) + '"/>';
+      });
+      svg += '<text class="axis" x="' + x(0) + '" y="' + (H - 6) + '" text-anchor="' + (n === 1 ? 'middle' : 'start') + '">' + esc(list[0].date.slice(5).replace('-', '/')) + '</text>';
+      if (n > 1) svg += '<text class="axis" x="' + x(n - 1) + '" y="' + (H - 6) + '" text-anchor="end">' + esc(list[n - 1].date.slice(5).replace('-', '/')) + '</text>';
+      $('chart').innerHTML = svg + '</svg>';
+    }
+    $('exam-list').innerHTML = list.slice().reverse().map(function (e) {
+      return '<div class="entry"><div class="item"><div class="body">' + esc(e.name) + '<div class="soft">' + fmtDay(e.date) +
+        (e.note ? '　' + esc(e.note) : '') + '</div></div><span class="mins"><b>' + e.score + '</b> 分</span>' +
+        penBtn('exams', e.id) +
+        (isMe() ? '<button class="text del" data-del="exams" data-id="' + e.id + '">删</button>' : '') + '</div>' +
+        pensHtml('exams', e.id) + '</div>';
+    }).join('') || '<div class="empty">' + (isMe() ? '做了真题或模拟题，就在上面记一次。' : '还没有记过模考。') + '</div>';
   }
 
   function renderNotes() {
     $('note-list').innerHTML = mine(state.notes).map(function (n) {
-      return '<article class="note"><div class="note-head"><h3>' + esc(n.title || fmtDay(n.date)) + '</h3>' +
-        (isMe() ? '<span><button class="text" data-edit="' + n.id + '">改</button><button class="text del" data-del="notes" data-id="' + n.id + '">删</button></span>' : '') +
-        '</div>' + (n.title ? '<div class="date">' + fmtDay(n.date) + '</div>' : '<div class="date"></div>') +
-        '<div class="md">' + md(n.content) + '</div></article>';
+      return '<article class="note"><div class="note-head"><h3>' + esc(n.title || fmtDay(n.date)) + '</h3><span>' +
+        penBtn('notes', n.id) +
+        (isMe() ? '<button class="text" data-edit="' + n.id + '">改</button><button class="text del" data-del="notes" data-id="' + n.id + '">删</button>' : '') +
+        '</span></div><div class="date">' + (n.title ? fmtDay(n.date) : '') + '</div>' +
+        '<div class="md">' + md(n.content) + '</div>' + pensHtml('notes', n.id) + '</article>';
     }).join('') || '<div class="empty">还没有笔记。</div>';
   }
 
   // ── 交互 ──────────────────────────────────────────────────────
-  document.querySelector('.tabs').addEventListener('click', function (e) {
-    var tab = e.target.dataset.tab; if (!tab) return;
-    this.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.tab === tab); });
+  function showTab(tab) {
+    document.querySelectorAll('.tabs button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.tab === tab); });
     document.querySelectorAll('[data-panel]').forEach(function (p) { p.hidden = p.dataset.panel !== tab; });
     clearErr();
-  });
+    if (tab === 'exams') renderExams();
+  }
+  window.addEventListener('resize', function () { if (!$('app').hidden) renderExams(); });
+  document.querySelector('.tabs').addEventListener('click', function (e) { if (e.target.dataset.tab) showTab(e.target.dataset.tab); });
+  $('to-goals').addEventListener('click', function () { showTab('goals'); });
 
   $('c-chips').addEventListener('click', function (e) {
     if (e.target.dataset.min) $('c-minutes').value = e.target.dataset.min;
   });
   $('checkin-more').addEventListener('click', function () { state.shown += PAGE; renderCheckins(); });
 
-  function sortByDate(arr) {
-    arr.sort(function (a, b) { return b.date.localeCompare(a.date) || b.id - a.id; });
+  function sortByDate(arr, asc) {
+    arr.sort(function (a, b) { return (b.date.localeCompare(a.date) || b.id - a.id) * (asc ? -1 : 1); });
   }
 
   $('checkin-form').addEventListener('submit', function (e) {
     e.preventDefault();
     submitting(this, api('POST', '/api/checkins', {
-      date: $('c-date').value, subject: $('c-subject').value, minutes: Number($('c-minutes').value), note: $('c-note').value,
+      date: $('c-date').value, subject: state.cat, minutes: Number($('c-minutes').value), note: $('c-note').value,
     }).then(function (row) {
       state.checkins.push(row); sortByDate(state.checkins);
       $('c-minutes').value = ''; $('c-note').value = '';
@@ -586,14 +781,33 @@
     }));
   });
 
+  $('goal-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    submitting(this, api('PUT', '/api/profile', { goal: $('g-goal').value }).then(function (u) {
+      state.users = state.users.map(function (x) { return x.id === u.id ? u : x; });
+      renderGoal();
+    }));
+  });
+
   $('task-form').addEventListener('submit', function (e) {
     e.preventDefault();
-    submitting(this, api('POST', '/api/tasks', { title: $('t-title').value, due: $('t-due').value || null })
-      .then(function () { $('t-title').value = ''; $('t-due').value = ''; return reloadTasks(); }));
+    submitting(this, api('POST', '/api/tasks', { title: $('t-title').value })
+      .then(function () { $('t-title').value = ''; return reloadTasks(); }));
   });
   function reloadTasks() {
-    return api('GET', '/api/tasks').then(function (r) { state.tasks = r.items; renderTasks(); });
+    return api('GET', '/api/tasks').then(function (r) { state.tasks = r.items; render(); });
   }
+
+  $('exam-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    submitting(this, api('POST', '/api/exams', {
+      date: $('e-date').value, name: $('e-name').value, score: Number($('e-score').value), note: $('e-note').value,
+    }).then(function (row) {
+      state.exams.push(row); sortByDate(state.exams, true);
+      $('e-name').value = ''; $('e-score').value = ''; $('e-note').value = '';
+      render();
+    }));
+  });
 
   function resetNoteForm() {
     state.editingNote = null;
@@ -609,19 +823,20 @@
     submitting(this, req.then(function (row) {
       state.notes = state.notes.filter(function (n) { return n.id !== row.id; });
       state.notes.push(row); sortByDate(state.notes);
-      resetNoteForm(); renderNotes();
+      resetNoteForm(); render();
     }));
   });
 
-  // 列表里的删 / 改 / 勾选，统一事件委托
+  // 列表里的删 / 改 / 批一句，统一事件委托
   $('app').addEventListener('click', function (e) {
     var t = e.target;
     if (t.dataset.del) {
-      if (!confirm('确定删掉这条吗？删了找不回来。')) return;
       var table = t.dataset.del, id = Number(t.dataset.id);
+      if (!confirm(table === 'comments' ? '擦掉这句留言吗？' : '确定删掉这条吗？删了找不回来。')) return;
       clearErr();
       api('DELETE', '/api/' + table + '/' + id).then(function () {
         state[table] = state[table].filter(function (x) { return x.id !== id; });
+        if (table !== 'comments') state.comments = state.comments.filter(function (c) { return !(c.target === table && c.target_id === id); });
         if (table === 'notes' && state.editingNote === id) resetNoteForm();
         render();
       }).catch(fail);
@@ -632,7 +847,18 @@
       $('n-title').value = n.title; $('n-content').value = n.content;
       $('n-heading').textContent = '改笔记'; $('n-submit').textContent = '保存修改'; $('n-cancel').hidden = false;
       $('note-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else if (t.dataset.penOpen) {
+      state.penOpen = state.penOpen === t.dataset.penOpen ? null : t.dataset.penOpen;
+      render();
+      var input = document.querySelector('.pen-form input'); if (input) input.focus();
     }
+  });
+  $('app').addEventListener('submit', function (e) {
+    var key = e.target.dataset.pen; if (!key) return;
+    e.preventDefault();
+    var p = key.split(':');
+    submitting(e.target, api('POST', '/api/comments', { target: p[0], target_id: Number(p[1]), content: e.target.querySelector('input').value })
+      .then(function (row) { state.comments.push(row); state.penOpen = null; render(); }));
   });
   $('app').addEventListener('change', function (e) {
     var id = e.target.dataset.task; if (!id) return;
