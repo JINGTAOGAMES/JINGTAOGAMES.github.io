@@ -178,6 +178,9 @@
     .pen-form { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
     .pen-form input { font-family: var(--display); color: var(--red); font-size: 16px; border-bottom-color: var(--red); }
 
+    /* 课外清单 */
+    .tag { font-size: 12px; color: var(--ink-soft); border: 1px solid var(--rule); border-radius: 2px; padding: 0 6px; margin-right: 8px; white-space: nowrap; }
+
     .task { align-items: flex-start; }
     .task input[type=checkbox] { width: 17px; height: 17px; margin-top: 4px; flex: none; accent-color: var(--red); cursor: pointer; }
     .task.done .title { color: var(--ink-soft); }
@@ -202,7 +205,8 @@
       .mast h1 { font-size: 26px; }
       .mate img { width: 44px; height: 44px; }
       .mate .today b { font-size: 19px; }
-      .tabs { gap: 18px; }
+      .tabs { gap: 16px; }
+      .tabs button { font-size: 18px; }
     }
   </style>
 </head>
@@ -238,6 +242,7 @@
       <button role="tab" data-tab="goals" aria-selected="false">目标</button>
       <button role="tab" data-tab="exams" aria-selected="false">模考</button>
       <button role="tab" data-tab="notes" aria-selected="false">笔记</button>
+      <button role="tab" data-tab="shelf" aria-selected="false">课外</button>
       <span class="viewing" id="viewing"></span>
     </nav>
     <p class="err" id="app-err" role="alert"></p>
@@ -357,6 +362,21 @@
       </section>
       <section class="sec"><h2>笔记本</h2><div id="note-list"></div></section>
     </div>
+
+    <!-- 课外：日剧、动漫、书、想试试的兴趣 -->
+    <div data-panel="shelf" hidden>
+      <section class="sec first mine">
+        <h2>添一个</h2>
+        <form id="shelf-form">
+          <div class="chips" id="s-kinds" role="group" aria-label="是什么"></div>
+          <input id="s-title" maxlength="80" placeholder="名字" required aria-label="名字">
+          <div class="chips" id="s-status" role="group" aria-label="现在怎么样"></div>
+          <input id="s-note" maxlength="300" placeholder="一句感想（可不填）" aria-label="感想">
+          <div><button class="solid" type="submit">添上</button></div>
+        </form>
+      </section>
+      <section class="sec"><h2>日剧、动漫、书和别的</h2><div id="shelf-list"></div></section>
+    </div>
   </section>
 </div>
 <div id="tip" hidden></div>
@@ -373,10 +393,20 @@
   var AVATAR_PX = 256;      // 头像上传前压到这个边长
   var CATS = ['单词', '语法', '听力', '阅读', '做题'];   // 打卡分类，固定这五项
 
+  var KINDS = ['日剧', '动漫', '书', '电影', '别的'];   // 课外清单的种类
+  var STATUSES = ['doing', 'want', 'done'];             // 显示顺序：正在 → 想 → 完了
+  // 状态的说法跟着种类变：看 / 读 / 试
+  function statusLabel(kind, status) {
+    if (kind === '别的') return { want: '想试试', doing: '正在弄', done: '试过了' }[status];
+    var v = kind === '书' ? '读' : '看';
+    return { want: '想' + v, doing: '在' + v, done: v + '完了' }[status];
+  }
+
   var $ = function (id) { return document.getElementById(id); };
   // me = 登录的人；viewing = 正在看谁的记录；users = [{id, name, avatar, goal}]
   // cat = 打卡表单选中的分类；penOpen = 正在写留言的那条（"checkins:12"）
-  var state = { me: null, viewing: null, users: [], checkins: [], notes: [], tasks: [], exams: [], comments: [],
+  var state = { me: null, viewing: null, users: [], checkins: [], notes: [], tasks: [], exams: [], shelf: [], comments: [],
+                kind: KINDS[0], status: 'doing',
                 shown: PAGE, editingNote: null, cat: localStorage.getItem(CAT_KEY) || CATS[0], penOpen: null };
 
   // ── 工具 ──────────────────────────────────────────────────────
@@ -478,11 +508,11 @@
     $('login-pw').value = ''; $('login-pw').focus();
   }
   function loadAll() {
-    return Promise.all(['profiles', 'checkins', 'notes', 'tasks', 'exams', 'comments'].map(function (p) { return api('GET', '/api/' + p); }))
+    return Promise.all(['profiles', 'checkins', 'notes', 'tasks', 'exams', 'comments', 'shelf'].map(function (p) { return api('GET', '/api/' + p); }))
       .then(function (r) {
         state.me = state.viewing = r[0].me; state.users = r[0].users;
         state.checkins = r[1].items; state.notes = r[2].items; state.tasks = r[3].items;
-        state.exams = r[4].items; state.comments = r[5].items;
+        state.exams = r[4].items; state.comments = r[5].items; state.shelf = r[6].items;
         $('login').hidden = true; $('app').hidden = false;
         var t = today();
         $('c-date').value = $('e-date').value = ymd(t);
@@ -504,7 +534,7 @@
   // ── 渲染 ──────────────────────────────────────────────────────
   function render() {
     renderDesk(); renderGoal(); renderCats(); renderStamps(); renderWeek(); renderHeat();
-    renderCheckins(); renderTasks(); renderExams(); renderNotes();
+    renderCheckins(); renderTasks(); renderExams(); renderNotes(); renderShelf();
     // 看对方的记录时：收起自己的填写区
     document.querySelectorAll('.mine').forEach(function (el) { el.hidden = !isMe(); });
     $('viewing').textContent = isMe() ? '' : '正在看' + userOf(state.viewing).name + '的';
@@ -579,6 +609,7 @@
       [of(state.exams, a).length >= 1, '初次<br>模考'],
       [notes >= 1, '第一篇'], [notes >= 10, '十篇<br>笔记'],
       [of(state.comments, a).length >= 1, '同桌<br>批注'],
+      [of(state.shelf, a).some(function (x) { return x.status === 'done'; }), '课外<br>一部'],
     ];
     var got = defs.filter(function (d) { return d[0]; });
     $('stamps').innerHTML = got.map(function (d) { return '<div class="stamp">' + d[1] + '</div>'; }).join('');
@@ -750,6 +781,41 @@
     }).join('') || '<div class="empty">还没有笔记。</div>';
   }
 
+  // 课外清单：按 正在 / 想 / 完了 分三段
+  function renderShelf() {
+    $('s-kinds').innerHTML = KINDS.map(function (k) {
+      return '<button type="button" data-kind="' + k + '" aria-pressed="' + (k === state.kind) + '">' + k + '</button>';
+    }).join('');
+    $('s-status').innerHTML = STATUSES.map(function (st) {
+      return '<button type="button" data-status="' + st + '" aria-pressed="' + (st === state.status) + '">' + statusLabel(state.kind, st) + '</button>';
+    }).join('');
+    $('s-title').placeholder = state.kind === '别的' ? '想试试什么，比如 画画、学吉他' : '名字';
+
+    var list = mine(state.shelf), heads = { doing: '正在进行', want: '想看想试的', done: '看完试过的' }, html = '';
+    STATUSES.forEach(function (st) {
+      var rows = list.filter(function (x) { return x.status === st; });
+      if (!rows.length) return;
+      html += '<div class="day">' + heads[st] + '</div>';
+      rows.forEach(function (x) {
+        var next = st === 'want' ? 'doing' : st === 'doing' ? 'done' : null;
+        html += '<div class="entry"><div class="item"><div class="body"><span class="tag">' + esc(x.kind) + '</span>' + esc(x.title) +
+          (x.note ? '<div class="soft">' + esc(x.note) + '</div>' : '') + '</div>' +
+          penBtn('shelf', x.id) +
+          (isMe() && next ? '<button class="text" data-shelf-set="' + x.id + ':' + next + '">' + (next === 'doing' ? '开始了' : statusLabel(x.kind, 'done')) + '</button>' : '') +
+          (isMe() ? '<button class="text del" data-del="shelf" data-id="' + x.id + '">删</button>' : '') + '</div>' +
+          pensHtml('shelf', x.id) + '</div>';
+      });
+    });
+    $('shelf-list').innerHTML = html || '<div class="empty">' + (isMe() ? '最近在看的日剧、动漫，在读的书，想试试的事，都可以记在这里。' : '还没有记。') + '</div>';
+  }
+  $('s-kinds').addEventListener('click', function (e) { if (e.target.dataset.kind) { state.kind = e.target.dataset.kind; renderShelf(); } });
+  $('s-status').addEventListener('click', function (e) { if (e.target.dataset.status) { state.status = e.target.dataset.status; renderShelf(); } });
+  $('shelf-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    submitting(this, api('POST', '/api/shelf', { kind: state.kind, title: $('s-title').value, status: state.status, note: $('s-note').value })
+      .then(function (row) { state.shelf.unshift(row); $('s-title').value = ''; $('s-note').value = ''; render(); }));
+  });
+
   // ── 交互 ──────────────────────────────────────────────────────
   function showTab(tab) {
     document.querySelectorAll('.tabs button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.tab === tab); });
@@ -847,6 +913,13 @@
       $('n-title').value = n.title; $('n-content').value = n.content;
       $('n-heading').textContent = '改笔记'; $('n-submit').textContent = '保存修改'; $('n-cancel').hidden = false;
       $('note-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else if (t.dataset.shelfSet) {
+      var ps = t.dataset.shelfSet.split(':');
+      clearErr();
+      api('PUT', '/api/shelf/' + ps[0], { status: ps[1] }).then(function (row) {
+        state.shelf = state.shelf.map(function (x) { return x.id === row.id ? row : x; });
+        render();
+      }).catch(fail);
     } else if (t.dataset.penOpen) {
       state.penOpen = state.penOpen === t.dataset.penOpen ? null : t.dataset.penOpen;
       render();
