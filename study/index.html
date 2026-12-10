@@ -181,6 +181,26 @@
     /* 课外清单 */
     .tag { font-size: 12px; color: var(--ink-soft); border: 1px solid var(--rule); border-radius: 2px; padding: 0 6px; margin-right: 8px; white-space: nowrap; }
 
+    .thumb { width: 48px; height: 64px; object-fit: cover; border: 1px solid var(--rule); border-radius: 1px; align-self: flex-start; cursor: zoom-in; flex: none; }
+    .picked { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .picked img { width: 72px; height: 72px; object-fit: cover; border: 1px solid var(--rule); }
+    .picked > button:not(.text) { border-color: var(--rule); font-size: 14px; }
+
+    /* 日常：像贴在本子上的照片 */
+    .post { padding: 4px 0 22px; margin-bottom: 22px; border-bottom: 1px solid var(--rule-soft); }
+    .post-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .post-head img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 1px solid var(--rule); }
+    .post-head b { font-family: var(--display); font-weight: 400; font-size: 17px; }
+    .post-head .soft { flex: 1; }
+    .photo { display: block; width: 100%; max-height: 80vh; object-fit: contain; background: var(--field); border: 1px solid var(--rule-soft); cursor: zoom-in; }
+    .post-text { margin-top: 10px; overflow-wrap: anywhere; }
+    .post-acts { display: flex; align-items: center; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
+    .flower { border: 1px solid var(--rule); padding: 2px 12px; font-size: 13px; }
+    .flower[aria-pressed="true"] { border-color: var(--red); color: var(--red); }
+    .flowers { color: var(--red); font-family: var(--display); font-size: 15px; flex: 1; }
+    #lightbox { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.88); display: grid; place-items: center; padding: 12px; cursor: zoom-out; }
+    #lightbox img { max-width: 100%; max-height: calc(100vh - 24px); object-fit: contain; }
+
     .task { align-items: flex-start; }
     .task input[type=checkbox] { width: 17px; height: 17px; margin-top: 4px; flex: none; accent-color: var(--red); cursor: pointer; }
     .task.done .title { color: var(--ink-soft); }
@@ -205,8 +225,8 @@
       .mast h1 { font-size: 26px; }
       .mate img { width: 44px; height: 44px; }
       .mate .today b { font-size: 19px; }
-      .tabs { gap: 16px; }
-      .tabs button { font-size: 18px; }
+      .tabs { gap: 13px; }
+      .tabs button { font-size: 17px; }
     }
   </style>
 </head>
@@ -243,6 +263,7 @@
       <button role="tab" data-tab="exams" aria-selected="false">模考</button>
       <button role="tab" data-tab="notes" aria-selected="false">笔记</button>
       <button role="tab" data-tab="shelf" aria-selected="false">课外</button>
+      <button role="tab" data-tab="feed" aria-selected="false">日常</button>
       <span class="viewing" id="viewing"></span>
     </nav>
     <p class="err" id="app-err" role="alert"></p>
@@ -372,14 +393,29 @@
           <input id="s-title" maxlength="80" placeholder="名字" required aria-label="名字">
           <div class="chips" id="s-status" role="group" aria-label="现在怎么样"></div>
           <input id="s-note" maxlength="300" placeholder="一句感想（可不填）" aria-label="感想">
+          <div class="picked" data-picker="s"></div>
           <div><button class="solid" type="submit">添上</button></div>
         </form>
       </section>
       <section class="sec"><h2>日剧、动漫、书和别的</h2><div id="shelf-list"></div></section>
     </div>
+
+    <!-- 日常：一张照片 + 一句话，两个人共用一条时间线 -->
+    <div data-panel="feed" hidden>
+      <section class="sec first">
+        <h2>发一张</h2>
+        <form id="post-form">
+          <div class="picked" data-picker="p"></div>
+          <input id="p-text" maxlength="200" placeholder="配一句话（可不填）" aria-label="配一句话">
+          <div><button class="solid" type="submit">发出去</button></div>
+        </form>
+      </section>
+      <section class="sec"><h2>两个人的日常</h2><div id="feed"></div></section>
+    </div>
   </section>
 </div>
 <div id="tip" hidden></div>
+<div id="lightbox" hidden><img alt=""></div>
 
 <script>
 (function () {
@@ -405,7 +441,7 @@
   var $ = function (id) { return document.getElementById(id); };
   // me = 登录的人；viewing = 正在看谁的记录；users = [{id, name, avatar, goal}]
   // cat = 打卡表单选中的分类；penOpen = 正在写留言的那条（"checkins:12"）
-  var state = { me: null, viewing: null, users: [], checkins: [], notes: [], tasks: [], exams: [], shelf: [], comments: [],
+  var state = { me: null, viewing: null, users: [], checkins: [], notes: [], tasks: [], exams: [], shelf: [], posts: [], likes: [], comments: [],
                 kind: KINDS[0], status: 'doing',
                 shown: PAGE, editingNote: null, cat: localStorage.getItem(CAT_KEY) || CATS[0], penOpen: null };
 
@@ -508,11 +544,11 @@
     $('login-pw').value = ''; $('login-pw').focus();
   }
   function loadAll() {
-    return Promise.all(['profiles', 'checkins', 'notes', 'tasks', 'exams', 'comments', 'shelf'].map(function (p) { return api('GET', '/api/' + p); }))
+    return Promise.all(['profiles', 'checkins', 'notes', 'tasks', 'exams', 'comments', 'shelf', 'posts', 'likes'].map(function (p) { return api('GET', '/api/' + p); }))
       .then(function (r) {
         state.me = state.viewing = r[0].me; state.users = r[0].users;
         state.checkins = r[1].items; state.notes = r[2].items; state.tasks = r[3].items;
-        state.exams = r[4].items; state.comments = r[5].items; state.shelf = r[6].items;
+        state.exams = r[4].items; state.comments = r[5].items; state.shelf = r[6].items; state.posts = r[7].items; state.likes = r[8].items;
         $('login').hidden = true; $('app').hidden = false;
         var t = today();
         $('c-date').value = $('e-date').value = ymd(t);
@@ -534,7 +570,7 @@
   // ── 渲染 ──────────────────────────────────────────────────────
   function render() {
     renderDesk(); renderGoal(); renderCats(); renderStamps(); renderWeek(); renderHeat();
-    renderCheckins(); renderTasks(); renderExams(); renderNotes(); renderShelf();
+    renderCheckins(); renderTasks(); renderExams(); renderNotes(); renderShelf(); renderFeed();
     // 看对方的记录时：收起自己的填写区
     document.querySelectorAll('.mine').forEach(function (el) { el.hidden = !isMe(); });
     $('viewing').textContent = isMe() ? '' : '正在看' + userOf(state.viewing).name + '的';
@@ -610,6 +646,7 @@
       [notes >= 1, '第一篇'], [notes >= 10, '十篇<br>笔记'],
       [of(state.comments, a).length >= 1, '同桌<br>批注'],
       [of(state.shelf, a).some(function (x) { return x.status === 'done'; }), '课外<br>一部'],
+      [of(state.posts, a).length >= 1, '第一张'],
     ];
     var got = defs.filter(function (d) { return d[0]; });
     $('stamps').innerHTML = got.map(function (d) { return '<div class="stamp">' + d[1] + '</div>'; }).join('');
@@ -700,7 +737,8 @@
     return html ? '<div class="pens">' + html + '</div>' : '';
   }
   // 对方的记录随时可以批；自己的记录只有已经有人批过才显示（用来回一句）
-  function penBtn(target, id) {
+  function penBtn(target, id, always) {
+    if (always) return '<button class="text" data-pen-open="' + target + ':' + id + '">说一句</button>';
     if (isMe() && !state.comments.some(function (c) { return c.target === target && c.target_id === id; })) return '';
     return '<button class="text" data-pen-open="' + target + ':' + id + '">' + (isMe() ? '回一句' : '批一句') + '</button>';
   }
@@ -798,7 +836,9 @@
       html += '<div class="day">' + heads[st] + '</div>';
       rows.forEach(function (x) {
         var next = st === 'want' ? 'doing' : st === 'doing' ? 'done' : null;
-        html += '<div class="entry"><div class="item"><div class="body"><span class="tag">' + esc(x.kind) + '</span>' + esc(x.title) +
+        html += '<div class="entry"><div class="item">' +
+          (x.image ? '<img class="thumb" src="' + imgUrl(x.image) + '" data-full loading="lazy" alt="">' : '') +
+          '<div class="body"><span class="tag">' + esc(x.kind) + '</span>' + esc(x.title) +
           (x.note ? '<div class="soft">' + esc(x.note) + '</div>' : '') + '</div>' +
           penBtn('shelf', x.id) +
           (isMe() && next ? '<button class="text" data-shelf-set="' + x.id + ':' + next + '">' + (next === 'doing' ? '开始了' : statusLabel(x.kind, 'done')) + '</button>' : '') +
@@ -812,8 +852,83 @@
   $('s-status').addEventListener('click', function (e) { if (e.target.dataset.status) { state.status = e.target.dataset.status; renderShelf(); } });
   $('shelf-form').addEventListener('submit', function (e) {
     e.preventDefault();
-    submitting(this, api('POST', '/api/shelf', { kind: state.kind, title: $('s-title').value, status: state.status, note: $('s-note').value })
-      .then(function (row) { state.shelf.unshift(row); $('s-title').value = ''; $('s-note').value = ''; render(); }));
+    submitting(this, uploadPicked('s').then(function (image) {
+      return api('POST', '/api/shelf', { kind: state.kind, title: $('s-title').value, status: state.status, note: $('s-note').value, image: image });
+    }).then(function (row) {
+      state.shelf.unshift(row); $('s-title').value = ''; $('s-note').value = ''; clearPicked('s'); render();
+    }));
+  });
+
+  // ── 图片：选图 → 压到最长边 1280px 的 JPG → 传到后端，拿到图片 id ─────────
+  function imgUrl(id) { return API + '/img/' + encodeURIComponent(id); }
+  function shrink(file, maxSide) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('这张图片打不开，换一张试试')); };
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var k = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+        var cv = document.createElement('canvas');
+        cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+        var ctx = cv.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.drawImage(img, 0, 0, cv.width, cv.height);
+        resolve(cv.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = url;
+    });
+  }
+  // 两个选图区：s = 课外配图（可不选），p = 日常照片（必选）。picked[key] = 选中的文件
+  var picked = {}, PICK_LABEL = { s: '配一张图（可不选）', p: '选一张照片' };
+  function renderPicker(key) {
+    var box = document.querySelector('[data-picker="' + key + '"]'), f = picked[key];
+    box.innerHTML = '<input type="file" accept="image/*" hidden>' +
+      (f ? '<img src="' + URL.createObjectURL(f) + '" alt=""><button class="text" type="button" data-unpick>不要这张</button>'
+         : '<button type="button" data-pick>' + PICK_LABEL[key] + '</button>');
+  }
+  function clearPicked(key) { picked[key] = null; renderPicker(key); }
+  function uploadPicked(key) {
+    if (!picked[key]) return Promise.resolve(null);
+    return shrink(picked[key], 1280).then(function (data) { return api('POST', '/api/images', { data: data }); })
+      .then(function (r) { return r.id; });
+  }
+  document.querySelectorAll('[data-picker]').forEach(function (box) {
+    var key = box.dataset.picker;
+    renderPicker(key);
+    box.addEventListener('click', function (e) {
+      if (e.target.dataset.pick !== undefined) box.querySelector('input').click();
+      if (e.target.dataset.unpick !== undefined) clearPicked(key);
+    });
+    box.addEventListener('change', function (e) { if (e.target.files[0]) { picked[key] = e.target.files[0]; renderPicker(key); } });
+  });
+  // 点图片看大图，再点一下关掉
+  document.addEventListener('click', function (e) {
+    if (e.target.dataset && e.target.dataset.full !== undefined) {
+      $('lightbox').querySelector('img').src = e.target.src; $('lightbox').hidden = false;
+    } else if (e.target.closest && e.target.closest('#lightbox')) { $('lightbox').hidden = true; }
+  });
+
+  // ── 日常：两个人的照片按时间倒着排，不分"正在看谁" ─────────────────
+  function renderFeed() {
+    $('feed').innerHTML = state.posts.map(function (p) {
+      var u = userOf(p.author), likers = state.likes.filter(function (l) { return l.post_id === p.id; });
+      var liked = likers.some(function (l) { return l.author === state.me; });
+      return '<article class="post"><div class="post-head"><img src="' + esc(avatarSrc(u)) + '" alt=""><b>' + esc(u.name) + '</b>' +
+        '<span class="soft">' + fmtDay(ymd(new Date(p.created_at))) + '</span>' +
+        (p.author === state.me ? '<button class="text del" data-del="posts" data-id="' + p.id + '">删</button>' : '') + '</div>' +
+        '<img class="photo" src="' + imgUrl(p.image) + '" data-full loading="lazy" alt="">' +
+        (p.text ? '<p class="post-text">' + esc(p.text) + '</p>' : '') +
+        '<div class="post-acts"><button class="flower" data-like="' + p.id + '" aria-pressed="' + liked + '">✿ ' + (liked ? '送过小红花了' : '送朵小红花') + '</button>' +
+        '<span class="flowers">' + likers.map(function (l) { return '✿ ' + esc(userOf(l.author).name); }).join('　') + '</span>' +
+        penBtn('posts', p.id, true) + '</div>' + pensHtml('posts', p.id) + '</article>';
+    }).join('') || '<div class="empty">还没有照片。拍到什么想给对方看的，发在这里。</div>';
+  }
+  $('post-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!picked.p) { fail(new Error('先选一张照片')); return; }
+    submitting(this, uploadPicked('p').then(function (image) {
+      return api('POST', '/api/posts', { image: image, text: $('p-text').value });
+    }).then(function (row) { state.posts.unshift(row); $('p-text').value = ''; clearPicked('p'); render(); }));
   });
 
   // ── 交互 ──────────────────────────────────────────────────────
@@ -913,6 +1028,13 @@
       $('n-title').value = n.title; $('n-content').value = n.content;
       $('n-heading').textContent = '改笔记'; $('n-submit').textContent = '保存修改'; $('n-cancel').hidden = false;
       $('note-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else if (t.dataset.like) {
+      clearErr();
+      api('POST', '/api/likes', { post_id: Number(t.dataset.like) }).then(function (r) {
+        state.likes = state.likes.filter(function (l) { return !(l.post_id === r.post_id && l.author === r.author); });
+        if (r.liked) state.likes.push({ post_id: r.post_id, author: r.author });
+        render();
+      }).catch(fail);
     } else if (t.dataset.shelfSet) {
       var ps = t.dataset.shelfSet.split(':');
       clearErr();
