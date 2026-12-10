@@ -220,6 +220,19 @@
     .md pre code { padding: 0; }
     .md a { color: inherit; text-decoration-color: var(--red); text-underline-offset: 3px; }
 
+    /* 桌宠：页角的小伙伴，点一下说一句话 */
+    #pet { position: fixed; right: 12px; bottom: 10px; z-index: 15; display: flex; flex-direction: column; align-items: flex-end; pointer-events: none; }
+    #pet > * { pointer-events: auto; }
+    .pet-say { max-width: 190px; margin-bottom: 4px; padding: 7px 11px; background: var(--paper); border: 1px solid var(--rule);
+               font-family: var(--display); font-size: 15px; line-height: 1.5; }
+    .pet-acts { margin-bottom: 2px; }
+    .pet-body { width: 68px; height: 68px; padding: 0; border: 0; color: var(--ink); animation: pet-bob 3.4s ease-in-out infinite; }
+    .pet-body svg { width: 100%; height: 100%; display: block; overflow: visible; }
+    .pet-body:active { transform: scale(.94); }
+    .pet-back { font-size: 12px; padding: 1px 7px; border-color: var(--rule); color: var(--ink-soft); background: var(--paper); }
+    @keyframes pet-bob { 50% { translate: 0 -4px; } }
+    @media (prefers-reduced-motion: reduce) { .pet-body { animation: none; } }
+
     @media (max-width: 420px) {
       .wrap { padding: 20px 16px 64px; }
       .mast h1 { font-size: 26px; }
@@ -413,6 +426,7 @@
       </section>
       <section class="sec"><h2>两个人的日常</h2><div id="feed"></div></section>
     </div>
+    <div id="pet"></div>
   </section>
 </div>
 <div id="tip" hidden></div>
@@ -979,6 +993,7 @@
       state.checkins.push(row); sortByDate(state.checkins);
       $('c-minutes').value = ''; $('c-note').value = '';
       render();
+      petSay(CHEERS[Math.floor(Math.random() * CHEERS.length)]);
     }));
   });
 
@@ -1106,6 +1121,67 @@
     };
     img.src = url;
   });
+
+  // ── 桌宠 ──────────────────────────────────────────────────────
+  // 页角的小伙伴，点一下随机说一句。台词只说"已经做到的"和"慢慢来"，不催、不比、不提还剩多少。
+  // 形象是手画的 SVG（墨线 + 红笔），加新的就在 PETS 里添一项：name / svg / lines。
+  var PET_KEY = 'studyPet';
+  var FACE = '<circle cx="26" cy="36" r="2" fill="currentColor"/><circle cx="38" cy="36" r="2" fill="currentColor"/>' +
+             '<path d="M28 41q4 4 8 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>';
+  var PETS = [
+    { id: 'flower', name: '小红花',
+      svg: '<g fill="var(--paper)" stroke="var(--red)" stroke-width="2">' +
+           '<circle cx="32" cy="16" r="11"/><circle cx="50" cy="29" r="11"/><circle cx="43" cy="50" r="11"/><circle cx="21" cy="50" r="11"/><circle cx="14" cy="29" r="11"/>' +
+           '<circle cx="32" cy="36" r="14" stroke="currentColor"/></g>' + FACE,
+      lines: ['今天也来了呀。', '写下来的每一条，我都看见了。', '慢慢来，一点一点就很好。', '这一朵是给你的。', '累了就歇一会儿，我在这儿等。', '比昨天多认识一个词，也算数。'] },
+    { id: 'onigiri', name: '饭团',
+      svg: '<path d="M32 8 Q38 8 44 20 L56 44 Q60 56 46 56 L18 56 Q4 56 8 44 L20 20 Q26 8 32 8Z" fill="var(--paper)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' +
+           '<rect x="22" y="46" width="20" height="10" fill="currentColor"/>' + FACE +
+           '<circle cx="21" cy="40" r="2.5" fill="var(--red)" opacity=".55"/><circle cx="43" cy="40" r="2.5" fill="var(--red)" opacity=".55"/>',
+      lines: ['お疲れさま。', 'いいね、その調子。', 'ゆっくりでいいよ。', '先吃饱，再学习。', '今日もえらい。', '一口一口吃，一点一点学。'] },
+    { id: 'pencil', name: '铅笔头',
+      svg: '<path d="M18 22 L32 4 L46 22Z" fill="var(--paper)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M28 9 L32 4 L36 9Z" fill="currentColor"/>' +
+           '<rect x="18" y="22" width="28" height="28" fill="var(--paper)" stroke="currentColor" stroke-width="2"/>' +
+           '<rect x="18" y="50" width="28" height="8" rx="3" fill="var(--red)" opacity=".8" stroke="currentColor" stroke-width="2"/>' + FACE,
+      lines: ['我变短了，说明你写了很多。', '写错了也没关系，有橡皮呢。', '今天想写点什么？', '字写得越来越顺了。', '歇一歇，削削笔再来。', '每一笔都留在本子上了。'] },
+  ];
+  var CHEERS = ['记下了！', '又一格，真好。', 'よくできました。', '今天的你，辛苦啦。'];   // 打卡后说的
+  var pet = { id: PETS[0].id, off: false, timer: 0, last: -1 };
+  try { var saved = JSON.parse(localStorage.getItem(PET_KEY) || '{}'); if (saved.id) pet.id = saved.id; pet.off = !!saved.off; } catch (e) {}
+  function petNow() { return PETS.filter(function (p) { return p.id === pet.id; })[0] || PETS[0]; }
+  function petSave() { localStorage.setItem(PET_KEY, JSON.stringify({ id: pet.id, off: pet.off })); }
+  function petDraw(text) {
+    var p = petNow(), box = $('pet');
+    if (pet.off) { box.innerHTML = '<button type="button" class="pet-back" data-pet="on">叫' + esc(p.name) + '出来</button>'; return; }
+    box.innerHTML =
+      (text ? '<div class="pet-say" role="status">' + esc(text) + '</div>' +
+              '<div class="pet-acts"><button type="button" class="text" data-pet="next">换一只</button><button type="button" class="text" data-pet="off">收起</button></div>' : '') +
+      '<button type="button" class="pet-body" data-pet="say" aria-label="' + esc(p.name) + '，点一下说句话"><svg viewBox="0 0 64 64" aria-hidden="true">' + p.svg + '</svg></button>';
+  }
+  function petSay(text) {
+    if (pet.off) return;
+    if (!text) {
+      var lines = petNow().lines, i;
+      do { i = Math.floor(Math.random() * lines.length); } while (i === pet.last && lines.length > 1);
+      pet.last = i; text = lines[i];
+    }
+    petDraw(text);
+    clearTimeout(pet.timer);
+    pet.timer = setTimeout(function () { petDraw(); }, 6000);
+  }
+  $('pet').addEventListener('click', function (e) {
+    var t = e.target.closest('[data-pet]'); if (!t) return;
+    var act = t.dataset.pet;
+    if (act === 'say') return petSay();
+    clearTimeout(pet.timer);
+    if (act === 'off') { pet.off = true; petSave(); petDraw(); }
+    else if (act === 'on') { pet.off = false; petSave(); petSay(); }
+    else if (act === 'next') {
+      pet.id = PETS[(PETS.indexOf(petNow()) + 1) % PETS.length].id; pet.last = -1; petSave();
+      petSay('我是' + petNow().name + '。');
+    }
+  });
+  petDraw();
 
   // ── 启动 ──────────────────────────────────────────────────────
   if (localStorage.getItem(TOKEN_KEY)) {
