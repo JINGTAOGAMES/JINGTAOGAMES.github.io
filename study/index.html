@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>学习记录</title>
+  <!--
+    妹妹的学习记录页：独立手写页面（_config.yml 的 skip_render 里有 study/**，不走主题、不进 sitemap/搜索）。
+    没有任何菜单入口，数据全部在 study-api Worker 后面，登录后才取得到。后端代码见仓库根目录 study-api/。
+  -->
+  <style>
+    :root {
+      --bg: #f5f6fa; --card-bg: #ffffff; --text: #2d2d3a; --text-muted: #8a8a9a;
+      --border: #e8e8f0; --shadow: 0 2px 12px rgba(0,0,0,.07); --radius: 14px;
+      --accent: #6366f1; --accent-ink: #ffffff; --danger: #dc2626;
+      /* 热力图：单色相，浅→深 = 少→多 */
+      --h0: #e8e8f0; --h1: #c7d2fe; --h2: #818cf8; --h3: #4f46e5; --h4: #312e81;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d0d1a; --card-bg: #181828; --text: #e2e2f0; --text-muted: #7a7a9a;
+        --border: #2a2a42; --shadow: 0 2px 16px rgba(0,0,0,.35); --danger: #f87171;
+        --h0: #24243a; --h1: #3730a3; --h2: #4f46e5; --h3: #818cf8; --h4: #c7d2fe;
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.6;
+    }
+    [hidden] { display: none !important; }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 24px 16px 64px; }
+    .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius);
+            box-shadow: var(--shadow); padding: 18px; margin-bottom: 16px; }
+    h1 { font-size: 22px; }
+    h2 { font-size: 15px; margin-bottom: 12px; }
+    .muted { color: var(--text-muted); font-size: 13px; }
+    input, textarea, button { font: inherit; color: inherit; }
+    input, textarea {
+      width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;
+      background: var(--bg); outline: none; min-width: 0;
+    }
+    input:focus, textarea:focus { border-color: var(--accent); }
+    textarea { resize: vertical; min-height: 120px; }
+    button { cursor: pointer; border: 1px solid var(--border); background: var(--card-bg);
+             border-radius: 10px; padding: 8px 14px; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+    button.link { border: 0; background: none; padding: 2px 6px; color: var(--text-muted); font-size: 13px; }
+    button.link:hover { color: var(--danger); }
+    button:disabled { opacity: .5; cursor: default; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .row > .grow { flex: 1 1 140px; }
+    form > * + * { margin-top: 10px; }
+
+    /* 登录 */
+    #login { max-width: 360px; margin: 18vh auto 0; text-align: center; }
+    #login h1 { margin-bottom: 6px; }
+    #login form { margin-top: 18px; }
+    .err { color: var(--danger); font-size: 13px; min-height: 20px; }
+
+    /* 顶栏 + 统计 */
+    header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 16px; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+    .stat { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius);
+            padding: 12px 8px; text-align: center; }
+    .stat b { display: block; font-size: 22px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+    .stat b small { font-size: 12px; font-weight: 400; color: var(--text-muted); margin-left: 2px; }
+    .stat span { font-size: 12px; color: var(--text-muted); }
+
+    /* 标签页 */
+    .tabs { display: flex; gap: 6px; margin-bottom: 16px; background: var(--card-bg); padding: 4px;
+            border: 1px solid var(--border); border-radius: 12px; }
+    .tabs button { flex: 1; border: 0; background: none; padding: 8px 0; color: var(--text-muted); }
+    .tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chips button { padding: 4px 12px; font-size: 13px; border-radius: 999px; }
+
+    /* 热力图 */
+    .heat-scroll { overflow-x: auto; padding-bottom: 4px; }
+    .heat { display: grid; grid-template-rows: 14px repeat(7, 13px); grid-auto-flow: column;
+            grid-auto-columns: 13px; gap: 3px; width: max-content; margin: 0 auto; }
+    .heat .mon { font-size: 10px; color: var(--text-muted); white-space: nowrap; overflow: visible; }
+    .heat .cell { border-radius: 3px; background: var(--h0); }
+    .heat .cell[data-l="1"] { background: var(--h1); } .heat .cell[data-l="2"] { background: var(--h2); }
+    .heat .cell[data-l="3"] { background: var(--h3); } .heat .cell[data-l="4"] { background: var(--h4); }
+    .heat .cell.future { visibility: hidden; }
+    .heat .cell.today { outline: 1.5px solid var(--text); outline-offset: 1px; }
+    .heat .cell:hover { outline: 1.5px solid var(--text-muted); outline-offset: 1px; }
+    .legend { display: flex; gap: 3px; align-items: center; justify-content: flex-end; font-size: 11px;
+              color: var(--text-muted); margin-top: 8px; }
+    .legend i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+    #tip { position: fixed; z-index: 10; pointer-events: none; background: var(--text); color: var(--card-bg);
+           font-size: 12px; padding: 4px 8px; border-radius: 6px; white-space: nowrap; transform: translate(-50%, -130%); }
+
+    /* 科目条 */
+    .bars { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-items: center; font-size: 13px; }
+    .bars .track { height: 8px; }
+    .bars .fill { height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; min-width: 2px; }
+    .bars .val { color: var(--text-muted); font-variant-numeric: tabular-nums; text-align: right; }
+
+    /* 列表 */
+    .day { font-size: 12px; color: var(--text-muted); margin: 14px 0 4px; }
+    .day:first-child { margin-top: 0; }
+    .item { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--border); }
+    .item .body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .item .mins { font-variant-numeric: tabular-nums; color: var(--text-muted); font-size: 13px; white-space: nowrap; }
+    .badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border);
+             color: var(--text-muted); margin-left: 6px; white-space: nowrap; }
+    .task input[type=checkbox] { width: 18px; height: 18px; margin-top: 3px; flex: none; accent-color: var(--accent); }
+    .task.done .body { text-decoration: line-through; color: var(--text-muted); }
+    .due { font-size: 12px; color: var(--text-muted); }
+    .due.late { color: var(--danger); }
+
+    .note-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 8px; }
+    .note-head h3 { font-size: 16px; overflow-wrap: anywhere; }
+    .md { overflow-wrap: anywhere; }
+    .md > * + * { margin-top: 8px; }
+    .md h4 { font-size: 15px; } .md ul, .md ol { padding-left: 22px; }
+    .md code { background: var(--bg); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+    .md pre { background: var(--bg); padding: 10px; border-radius: 8px; overflow-x: auto; }
+    .md pre code { padding: 0; }
+    .md a { color: var(--accent); }
+    @media (max-width: 420px) { .stat b { font-size: 18px; } }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 登录 -->
+  <section id="login" class="card" hidden>
+    <h1>学习记录</h1>
+    <p class="muted">输入密码进入</p>
+    <form id="login-form">
+      <input id="login-pw" type="password" autocomplete="current-password" placeholder="密码" required>
+      <p class="err" id="login-err" role="alert"></p>
+      <button class="primary" type="submit" style="width:100%">进入</button>
+    </form>
+  </section>
+
+  <!-- 主界面 -->
+  <section id="app" hidden>
+    <header>
+      <h1>学习记录</h1>
+      <span class="muted"><span id="who"></span> · <button class="link" id="logout">退出</button></span>
+    </header>
+
+    <div class="stats">
+      <div class="stat"><b id="s-today">0</b><span>今日</span></div>
+      <div class="stat"><b id="s-week">0</b><span>本周</span></div>
+      <div class="stat"><b id="s-streak">0</b><span>连续打卡</span></div>
+      <div class="stat"><b id="s-days">0</b><span>累计打卡</span></div>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="checkin" aria-selected="true">打卡</button>
+      <button role="tab" data-tab="tasks" aria-selected="false">任务</button>
+      <button role="tab" data-tab="notes" aria-selected="false">笔记</button>
+    </div>
+    <p class="err" id="app-err" role="alert"></p>
+
+    <!-- 打卡 -->
+    <div data-panel="checkin">
+      <form class="card" id="checkin-form">
+        <h2>记一笔</h2>
+        <div class="row">
+          <input class="grow" id="c-date" type="date" required aria-label="日期">
+          <input class="grow" id="c-subject" list="subjects" maxlength="40" placeholder="科目，如 数学" required aria-label="科目">
+          <datalist id="subjects"></datalist>
+        </div>
+        <div class="row">
+          <input class="grow" id="c-minutes" type="number" min="1" max="1440" inputmode="numeric" placeholder="时长（分钟）" required aria-label="时长（分钟）">
+          <div class="chips" id="c-chips">
+            <button type="button" data-min="25">25</button><button type="button" data-min="45">45</button>
+            <button type="button" data-min="60">60</button><button type="button" data-min="90">90</button>
+          </div>
+        </div>
+        <input id="c-note" maxlength="500" placeholder="学了什么（可不填）" aria-label="备注">
+        <button class="primary" type="submit">打卡</button>
+      </form>
+
+      <div class="card">
+        <h2>每日学习时长 · 近 20 周</h2>
+        <div class="heat-scroll"><div class="heat" id="heat"></div></div>
+        <div class="legend">少
+          <i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i>
+          <i style="background:var(--h3)"></i><i style="background:var(--h4)"></i>多
+          <span style="margin-left:8px">（&lt;30 分 / &lt;1 时 / &lt;2 时 / 2 时以上）</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>本周各科时长</h2>
+        <div class="bars" id="bars"></div>
+      </div>
+
+      <div class="card">
+        <h2>打卡记录</h2>
+        <div id="checkin-list"></div>
+        <button class="link" id="checkin-more" hidden>显示更多</button>
+      </div>
+    </div>
+
+    <!-- 任务 -->
+    <div data-panel="tasks" hidden>
+      <form class="card" id="task-form">
+        <h2>新任务 / 计划</h2>
+        <input id="t-title" maxlength="200" placeholder="要做什么，如 背完 Unit 3 单词" required aria-label="任务">
+        <div class="row">
+          <label class="muted" for="t-due">截止日期（可不填）</label>
+          <input class="grow" id="t-due" type="date">
+          <button class="primary" type="submit">添加</button>
+        </div>
+      </form>
+      <div class="card"><h2>进行中 <span class="muted" id="t-progress"></span></h2><div id="task-open"></div></div>
+      <div class="card"><h2>已完成</h2><div id="task-done"></div></div>
+    </div>
+
+    <!-- 笔记 -->
+    <div data-panel="notes" hidden>
+      <form class="card" id="note-form">
+        <h2 id="n-heading">写笔记</h2>
+        <input id="n-title" maxlength="100" placeholder="标题（可不填）" aria-label="标题">
+        <textarea id="n-content" maxlength="20000" placeholder="今天学到了什么、哪里没搞懂……支持 Markdown：# 标题、- 列表、**加粗**、`代码`" required aria-label="内容"></textarea>
+        <div class="row">
+          <button class="primary" type="submit" id="n-submit">保存</button>
+          <button type="button" id="n-cancel" hidden>取消修改</button>
+        </div>
+      </form>
+      <div id="note-list"></div>
+    </div>
+  </section>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  var API = LOCAL ? 'http://localhost:8787' : 'https://study-api.jingtao.uk';
+  var TOKEN_KEY = 'studyToken';
+  var NAMES = { sis: '妹妹', admin: '哥哥' };   // 两个登录身份的显示名
+  var PAGE = 30;                               // 打卡记录每次显示条数
+
+  var $ = function (id) { return document.getElementById(id); };
+  var state = { role: null, checkins: [], notes: [], tasks: [], shown: PAGE, editingNote: null };
+
+  // ── 工具 ──────────────────────────────────────────────────────
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function ymd(d) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function parseYmd(s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function addDays(d, n) { var x = new Date(d); x.setDate(x.getDate() + n); return x; }
+  function today() { var d = new Date(); d.setHours(0, 0, 0, 0); return d; }
+  function monday(d) { return addDays(d, -((d.getDay() + 6) % 7)); }
+  function fmtMin(m) {
+    if (m < 60) return m + ' 分钟';
+    return Math.floor(m / 60) + ' 小时' + (m % 60 ? ' ' + (m % 60) + ' 分' : '');
+  }
+  function statHtml(m) {
+    if (m < 60) return m + '<small>分</small>';
+    return (Math.round(m / 6) / 10) + '<small>时</small>';
+  }
+  var WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+  function fmtDay(s) {
+    var d = parseYmd(s), diff = Math.round((today() - d) / 864e5);
+    var rel = diff === 0 ? '今天 · ' : diff === 1 ? '昨天 · ' : '';
+    return rel + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日 周' + WEEK[d.getDay()] +
+      (d.getFullYear() !== today().getFullYear() ? ' · ' + d.getFullYear() : '');
+  }
+  function badge(author) { return '<span class="badge">' + esc(NAMES[author] || author) + '</span>'; }
+
+  // 极简 Markdown：先整体转义，再只生成固定的几种标签，所以不会有 HTML 注入
+  function inline(s) {
+    return s
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+      .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>')
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  }
+  function md(src) {
+    var lines = esc(src).split(/\r?\n/), out = [], para = [], list = null, code = null;
+    function flushPara() { if (para.length) { out.push('<p>' + para.map(inline).join('<br>') + '</p>'); para = []; } }
+    function flushList() { if (list) { out.push('<' + list.tag + '>' + list.items.join('') + '</' + list.tag + '>'); list = null; } }
+    lines.forEach(function (line) {
+      if (code) {
+        if (/^```/.test(line)) { out.push('<pre><code>' + code.join('\n') + '</code></pre>'); code = null; }
+        else code.push(line);
+        return;
+      }
+      var m;
+      if (/^```/.test(line)) { flushPara(); flushList(); code = []; }
+      else if ((m = /^#{1,6}\s+(.*)$/.exec(line))) { flushPara(); flushList(); out.push('<h4>' + inline(m[1]) + '</h4>'); }
+      else if ((m = /^\s*([-*]|\d+\.)\s+(.*)$/.exec(line))) {
+        flushPara();
+        var tag = /\d/.test(m[1]) ? 'ol' : 'ul';
+        if (list && list.tag !== tag) flushList();
+        if (!list) list = { tag: tag, items: [] };
+        list.items.push('<li>' + inline(m[2]) + '</li>');
+      }
+      else if (!line.trim()) { flushPara(); flushList(); }
+      else { flushList(); para.push(line); }
+    });
+    if (code) out.push('<pre><code>' + code.join('\n') + '</code></pre>');
+    flushPara(); flushList();
+    return out.join('');
+  }
+
+  // ── API ───────────────────────────────────────────────────────
+  function api(method, path, body) {
+    var headers = {};
+    var token = localStorage.getItem(TOKEN_KEY);
+    if (token) headers.Authorization = 'Bearer ' + token;
+    if (body) headers['Content-Type'] = 'application/json';
+    return fetch(API + path, { method: method, headers: headers, body: body ? JSON.stringify(body) : undefined })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (res.ok) return data;
+          if (res.status === 401 && path !== '/api/login') showLogin();
+          var e = new Error(data.error || ('请求失败（' + res.status + '）')); e.status = res.status; throw e;
+        });
+      }, function () { throw new Error('连不上服务器，检查一下网络'); });
+  }
+  function fail(e) { $('app-err').textContent = e.message; }
+  function clearErr() { $('app-err').textContent = ''; }
+  // 表单提交通用包装：提交期间禁用按钮，出错显示在页面上
+  function submitting(form, promise) {
+    var btn = form.querySelector('button[type=submit]');
+    btn.disabled = true; clearErr();
+    return promise.catch(fail).then(function () { btn.disabled = false; });
+  }
+
+  // ── 登录 / 退出 ────────────────────────────────────────────────
+  function showLogin() {
+    localStorage.removeItem(TOKEN_KEY);
+    $('app').hidden = true; $('login').hidden = false;
+    $('login-pw').value = ''; $('login-pw').focus();
+  }
+  function loadAll() {
+    return Promise.all([api('GET', '/api/me'), api('GET', '/api/checkins'), api('GET', '/api/notes'), api('GET', '/api/tasks')])
+      .then(function (r) {
+        state.role = r[0].role; state.checkins = r[1].items; state.notes = r[2].items; state.tasks = r[3].items;
+        $('who').textContent = NAMES[state.role] || state.role;
+        $('login').hidden = true; $('app').hidden = false;
+        $('c-date').value = ymd(today());
+        render();
+      });
+  }
+  $('login-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var btn = this.querySelector('button'); btn.disabled = true; $('login-err').textContent = '';
+    api('POST', '/api/login', { password: $('login-pw').value })
+      .then(function (r) { localStorage.setItem(TOKEN_KEY, r.token); return loadAll(); })
+      .catch(function (err) { $('login-err').textContent = err.message; })
+      .then(function () { btn.disabled = false; });
+  });
+  $('logout').addEventListener('click', showLogin);
+
+  // ── 渲染 ──────────────────────────────────────────────────────
+  function render() { renderStats(); renderHeat(); renderBars(); renderCheckins(); renderTasks(); renderNotes(); }
+
+  function minutesByDay() {
+    var map = {};
+    state.checkins.forEach(function (c) { map[c.date] = (map[c.date] || 0) + c.minutes; });
+    return map;
+  }
+
+  function renderStats() {
+    var by = minutesByDay(), t = today(), week = 0;
+    for (var d = monday(t); d <= t; d = addDays(d, 1)) week += by[ymd(d)] || 0;
+    // 连续天数：从今天往回数；今天还没打卡就从昨天算起，不算断
+    var streak = 0, cur = by[ymd(t)] ? t : addDays(t, -1);
+    while (by[ymd(cur)]) { streak++; cur = addDays(cur, -1); }
+    $('s-today').innerHTML = statHtml(by[ymd(t)] || 0);
+    $('s-week').innerHTML = statHtml(week);
+    $('s-streak').innerHTML = streak + '<small>天</small>';
+    $('s-days').innerHTML = Object.keys(by).length + '<small>天</small>';
+  }
+
+  function level(m) { return !m ? 0 : m < 30 ? 1 : m < 60 ? 2 : m < 120 ? 3 : 4; }
+  function renderHeat() {
+    var by = minutesByDay(), t = today(), start = addDays(monday(t), -19 * 7), html = '', lastMonth = -1;
+    for (var w = 0; w < 20; w++) {
+      var first = addDays(start, w * 7);
+      // 月份标签：只标每个月的第一个完整周（周一落在 1–7 号）
+      var label = '';
+      if (first.getMonth() !== lastMonth && first.getDate() <= 7) { label = (first.getMonth() + 1) + '月'; lastMonth = first.getMonth(); }
+      html += '<div class="mon">' + label + '</div>';
+      for (var i = 0; i < 7; i++) {
+        var d = addDays(first, i), key = ymd(d), m = by[key] || 0;
+        html += '<div class="cell' + (d > t ? ' future' : '') + (key === ymd(t) ? ' today' : '') +
+          '" data-l="' + level(m) + '" data-tip="' + key + ' 周' + WEEK[d.getDay()] + ' · ' + (m ? fmtMin(m) : '没有记录') + '"></div>';
+      }
+    }
+    $('heat').innerHTML = html;
+    var sc = $('heat').parentNode; sc.scrollLeft = sc.scrollWidth;
+  }
+  // 热力图提示：鼠标悬停或手指点按
+  (function () {
+    var tip = $('tip');
+    function show(e) {
+      var c = e.target.closest && e.target.closest('.cell');
+      if (!c) { tip.hidden = true; return; }
+      var r = c.getBoundingClientRect();
+      tip.textContent = c.dataset.tip; tip.hidden = false;
+      var half = tip.offsetWidth / 2 + 4;
+      tip.style.left = Math.min(Math.max(r.left + r.width / 2, half), innerWidth - half) + 'px';
+      tip.style.top = r.top + 'px';
+    }
+    $('heat').addEventListener('mouseover', show);
+    $('heat').addEventListener('click', show);
+    $('heat').addEventListener('mouseleave', function () { tip.hidden = true; });
+    window.addEventListener('scroll', function () { tip.hidden = true; }, true);
+  })();
+
+  function renderBars() {
+    var from = ymd(monday(today())), sum = {};
+    state.checkins.forEach(function (c) { if (c.date >= from) sum[c.subject] = (sum[c.subject] || 0) + c.minutes; });
+    var rows = Object.keys(sum).map(function (k) { return [k, sum[k]]; }).sort(function (a, b) { return b[1] - a[1]; });
+    if (!rows.length) { $('bars').innerHTML = '<span class="muted">这周还没有记录</span>'; return; }
+    var max = rows[0][1];
+    $('bars').innerHTML = rows.map(function (r) {
+      return '<span>' + esc(r[0]) + '</span><div class="track"><div class="fill" style="width:' + (r[1] / max * 100) +
+        '%"></div></div><span class="val">' + fmtMin(r[1]) + '</span>';
+    }).join('');
+  }
+
+  function renderCheckins() {
+    var seen = {}, opts = '';
+    state.checkins.forEach(function (c) { if (!seen[c.subject]) { seen[c.subject] = 1; opts += '<option value="' + esc(c.subject) + '">'; } });
+    $('subjects').innerHTML = opts;
+
+    var html = '', day = null;
+    state.checkins.slice(0, state.shown).forEach(function (c) {
+      if (c.date !== day) { day = c.date; html += '<div class="day">' + fmtDay(day) + '</div>'; }
+      html += '<div class="item"><div class="body"><b>' + esc(c.subject) + '</b>' + badge(c.author) +
+        (c.note ? '<div class="muted">' + esc(c.note) + '</div>' : '') + '</div><span class="mins">' + fmtMin(c.minutes) +
+        '</span><button class="link" data-del="checkins" data-id="' + c.id + '" aria-label="删除">删除</button></div>';
+    });
+    $('checkin-list').innerHTML = html || '<span class="muted">还没有打卡，从上面记第一笔吧</span>';
+    $('checkin-more').hidden = state.checkins.length <= state.shown;
+  }
+
+  function dueHtml(t) {
+    if (!t.due) return '';
+    var diff = Math.round((parseYmd(t.due) - today()) / 864e5);
+    var d = parseYmd(t.due), date = (d.getMonth() + 1) + '/' + d.getDate();
+    if (t.done) return '<div class="due">截止 ' + date + '</div>';
+    var txt = diff > 0 ? '还有 ' + diff + ' 天' : diff === 0 ? '今天截止' : '已过期 ' + (-diff) + ' 天';
+    return '<div class="due' + (diff < 0 ? ' late' : '') + '">' + date + ' · ' + txt + '</div>';
+  }
+  function renderTasks() {
+    function row(t) {
+      return '<div class="item task' + (t.done ? ' done' : '') + '"><input type="checkbox" data-task="' + t.id + '"' +
+        (t.done ? ' checked' : '') + ' aria-label="完成"><div class="body">' + esc(t.title) + badge(t.author) + dueHtml(t) +
+        '</div><button class="link" data-del="tasks" data-id="' + t.id + '">删除</button></div>';
+    }
+    var open = state.tasks.filter(function (t) { return !t.done; });
+    var done = state.tasks.filter(function (t) { return t.done; })
+      .sort(function (a, b) { return (b.done_at || '').localeCompare(a.done_at || ''); });
+    $('task-open').innerHTML = open.map(row).join('') || '<span class="muted">没有待办，真棒</span>';
+    $('task-done').innerHTML = done.slice(0, 50).map(row).join('') || '<span class="muted">还没有完成的任务</span>';
+    $('t-progress').textContent = state.tasks.length ? '已完成 ' + done.length + ' / ' + state.tasks.length : '';
+  }
+
+  function renderNotes() {
+    $('note-list').innerHTML = state.notes.map(function (n) {
+      return '<article class="card"><div class="note-head"><h3>' + esc(n.title || fmtDay(n.date)) + badge(n.author) + '</h3>' +
+        '<span><button class="link" data-edit="' + n.id + '">修改</button><button class="link" data-del="notes" data-id="' + n.id + '">删除</button></span></div>' +
+        (n.title ? '<div class="day" style="margin-top:0">' + fmtDay(n.date) + '</div>' : '') +
+        '<div class="md">' + md(n.content) + '</div></article>';
+    }).join('') || '<div class="card muted">还没有笔记</div>';
+  }
+
+  // ── 交互 ──────────────────────────────────────────────────────
+  document.querySelector('.tabs').addEventListener('click', function (e) {
+    var tab = e.target.dataset.tab; if (!tab) return;
+    this.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.tab === tab); });
+    document.querySelectorAll('[data-panel]').forEach(function (p) { p.hidden = p.dataset.panel !== tab; });
+    clearErr();
+  });
+
+  $('c-chips').addEventListener('click', function (e) {
+    if (e.target.dataset.min) $('c-minutes').value = e.target.dataset.min;
+  });
+  $('checkin-more').addEventListener('click', function () { state.shown += PAGE; renderCheckins(); });
+
+  function sortByDate(arr) {
+    arr.sort(function (a, b) { return b.date.localeCompare(a.date) || b.id - a.id; });
+  }
+
+  $('checkin-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    submitting(this, api('POST', '/api/checkins', {
+      date: $('c-date').value, subject: $('c-subject').value, minutes: Number($('c-minutes').value), note: $('c-note').value,
+    }).then(function (row) {
+      state.checkins.push(row); sortByDate(state.checkins);
+      $('c-minutes').value = ''; $('c-note').value = '';
+      render();
+    }));
+  });
+
+  $('task-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    submitting(this, api('POST', '/api/tasks', { title: $('t-title').value, due: $('t-due').value || null })
+      .then(function () { $('t-title').value = ''; $('t-due').value = ''; return reloadTasks(); }));
+  });
+  function reloadTasks() {
+    return api('GET', '/api/tasks').then(function (r) { state.tasks = r.items; renderTasks(); });
+  }
+
+  function resetNoteForm() {
+    state.editingNote = null;
+    $('n-title').value = ''; $('n-content').value = '';
+    $('n-heading').textContent = '写笔记'; $('n-submit').textContent = '保存'; $('n-cancel').hidden = true;
+  }
+  $('n-cancel').addEventListener('click', resetNoteForm);
+  $('note-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var body = { title: $('n-title').value, content: $('n-content').value }, id = state.editingNote;
+    var req = id ? api('PUT', '/api/notes/' + id, body)
+                 : api('POST', '/api/notes', Object.assign({ date: ymd(today()) }, body));
+    submitting(this, req.then(function (row) {
+      state.notes = state.notes.filter(function (n) { return n.id !== row.id; });
+      state.notes.push(row); sortByDate(state.notes);
+      resetNoteForm(); renderNotes();
+    }));
+  });
+
+  // 列表里的删除 / 修改 / 勾选，统一事件委托
+  $('app').addEventListener('click', function (e) {
+    var t = e.target;
+    if (t.dataset.del) {
+      if (!confirm('确定删除这条吗？删了就找不回来了')) return;
+      var table = t.dataset.del, id = Number(t.dataset.id);
+      clearErr();
+      api('DELETE', '/api/' + table + '/' + id).then(function () {
+        state[table] = state[table].filter(function (x) { return x.id !== id; });
+        if (table === 'notes' && state.editingNote === id) resetNoteForm();
+        render();
+      }).catch(fail);
+    } else if (t.dataset.edit) {
+      var n = state.notes.filter(function (x) { return x.id === Number(t.dataset.edit); })[0];
+      if (!n) return;
+      state.editingNote = n.id;
+      $('n-title').value = n.title; $('n-content').value = n.content;
+      $('n-heading').textContent = '修改笔记'; $('n-submit').textContent = '保存修改'; $('n-cancel').hidden = false;
+      $('note-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+  $('app').addEventListener('change', function (e) {
+    var id = e.target.dataset.task; if (!id) return;
+    clearErr();
+    api('PUT', '/api/tasks/' + id, { done: e.target.checked }).then(reloadTasks)
+      .catch(function (err) { fail(err); renderTasks(); });
+  });
+
+  // ── 启动 ──────────────────────────────────────────────────────
+  if (localStorage.getItem(TOKEN_KEY)) {
+    loadAll().catch(function (e) {
+      if (e.status === 401) return;            // api() 已经切到登录页
+      $('login').hidden = false; $('login-err').textContent = e.message;
+    });
+  } else {
+    showLogin();
+  }
+})();
+</script>
+</body>
+</html>
