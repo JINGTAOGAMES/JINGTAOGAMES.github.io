@@ -250,10 +250,11 @@
       <h1>学习记录</h1>
       <div class="meta">
         <div id="date-line"></div>
-        <div><button class="text" id="avatar-btn">换头像</button> <button class="text" id="logout">退出</button></div>
+        <div><span id="guest-tag"></span><button class="text" id="avatar-btn">换头像</button> <button class="text" id="logout">退出</button></div>
       </div>
     </header>
     <input id="avatar-file" type="file" accept="image/*" hidden>
+    <input id="shelf-file" type="file" accept="image/*" hidden>
 
     <div class="desk" id="desk"></div>
 
@@ -402,7 +403,7 @@
 
     <!-- 日常：一张照片 + 一句话，两个人共用一条时间线 -->
     <div data-panel="feed" hidden>
-      <section class="sec first">
+      <section class="sec first" id="post-sec">
         <h2>发一张</h2>
         <form id="post-form">
           <div class="picked" data-picker="p"></div>
@@ -439,7 +440,8 @@
   }
 
   var $ = function (id) { return document.getElementById(id); };
-  // me = 登录的人；viewing = 正在看谁的记录；users = [{id, name, avatar, goal}]
+  // me = 登录的人；viewing = 正在看谁的记录；users = [{id, name, guest, avatar, goal}]
+  // guest = 登录的是留言账号（哥哥）：不出现在同桌栏里，只能看、留言、送小红花
   // cat = 打卡表单选中的分类；penOpen = 正在写留言的那条（"checkins:12"）
   var state = { me: null, viewing: null, users: [], checkins: [], notes: [], tasks: [], exams: [], shelf: [], posts: [], likes: [], comments: [],
                 kind: KINDS[0], status: 'doing',
@@ -472,6 +474,7 @@
       (d.getFullYear() !== today().getFullYear() ? '　' + d.getFullYear() : '');
   }
   function userOf(id) { return state.users.filter(function (u) { return u.id === id; })[0] || { id: id, name: id }; }
+  function students() { return state.users.filter(function (u) { return !u.guest; }); }
   function avatarSrc(u) { return u.avatar || 'avatars/' + u.id + '.jpg'; }
   function of(list, author) { return list.filter(function (x) { return x.author === author; }); }
   function mine(list) { return of(list, state.viewing); }
@@ -546,7 +549,11 @@
   function loadAll() {
     return Promise.all(['profiles', 'checkins', 'notes', 'tasks', 'exams', 'comments', 'shelf', 'posts', 'likes'].map(function (p) { return api('GET', '/api/' + p); }))
       .then(function (r) {
-        state.me = state.viewing = r[0].me; state.users = r[0].users;
+        state.me = r[0].me; state.users = r[0].users;
+        state.guest = !!userOf(state.me).guest;
+        state.viewing = state.guest ? students()[0].id : state.me;
+        $('avatar-btn').hidden = state.guest; $('post-sec').hidden = state.guest;
+        $('guest-tag').textContent = state.guest ? userOf(state.me).name + '　' : '';
         state.checkins = r[1].items; state.notes = r[2].items; state.tasks = r[3].items;
         state.exams = r[4].items; state.comments = r[5].items; state.shelf = r[6].items; state.posts = r[7].items; state.likes = r[8].items;
         $('login').hidden = true; $('app').hidden = false;
@@ -589,7 +596,7 @@
   }
 
   function renderDesk() {
-    $('desk').innerHTML = state.users.map(function (u) {
+    $('desk').innerHTML = students().map(function (u) {
       var s = statsOf(u.id), b = big(s.today);
       return '<button class="mate" data-user="' + esc(u.id) + '" aria-pressed="' + (u.id === state.viewing) + '">' +
         '<img src="' + esc(avatarSrc(u)) + '" alt="">' +
@@ -841,6 +848,7 @@
           '<div class="body"><span class="tag">' + esc(x.kind) + '</span>' + esc(x.title) +
           (x.note ? '<div class="soft">' + esc(x.note) + '</div>' : '') + '</div>' +
           penBtn('shelf', x.id) +
+          (isMe() ? '<button class="text" data-shelf-img="' + x.id + '">' + (x.image ? '换图' : '配图') + '</button>' : '') +
           (isMe() && next ? '<button class="text" data-shelf-set="' + x.id + ':' + next + '">' + (next === 'doing' ? '开始了' : statusLabel(x.kind, 'done')) + '</button>' : '') +
           (isMe() ? '<button class="text del" data-del="shelf" data-id="' + x.id + '">删</button>' : '') + '</div>' +
           pensHtml('shelf', x.id) + '</div>';
@@ -906,6 +914,18 @@
     if (e.target.dataset && e.target.dataset.full !== undefined) {
       $('lightbox').querySelector('img').src = e.target.src; $('lightbox').hidden = false;
     } else if (e.target.closest && e.target.closest('#lightbox')) { $('lightbox').hidden = true; }
+  });
+
+  // 课外换图 / 补图：传新图 → 改记录（旧图由后端删掉）
+  var shelfImgFor = null;
+  $('shelf-file').addEventListener('change', function () {
+    var file = this.files[0], id = shelfImgFor; this.value = '';
+    if (!file || !id) return;
+    clearErr();
+    shrink(file, 1280).then(function (data) { return api('POST', '/api/images', { data: data }); })
+      .then(function (r) { return api('PUT', '/api/shelf/' + id, { image: r.id }); })
+      .then(function (row) { state.shelf = state.shelf.map(function (x) { return x.id === row.id ? row : x; }); render(); })
+      .catch(fail);
   });
 
   // ── 日常：两个人的照片按时间倒着排，不分"正在看谁" ─────────────────
@@ -1035,6 +1055,8 @@
         if (r.liked) state.likes.push({ post_id: r.post_id, author: r.author });
         render();
       }).catch(fail);
+    } else if (t.dataset.shelfImg) {
+      shelfImgFor = Number(t.dataset.shelfImg); $('shelf-file').click();
     } else if (t.dataset.shelfSet) {
       var ps = t.dataset.shelfSet.split(':');
       clearErr();
